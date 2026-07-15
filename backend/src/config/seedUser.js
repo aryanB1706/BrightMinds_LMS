@@ -43,4 +43,8 @@ const seedUser = async () => {
   }
 };
 
-seedUser();
+if (require.main === module) {
+  seedUser();
+}
+
+module.exports = seedUser;

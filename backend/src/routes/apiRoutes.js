@@ -22,12 +22,22 @@ router.post('/rubrics/submit', authMiddleware, submitFinal);
 const { submitSurvey } = require('../controllers/surveyController');
 router.post('/surveys/submit', authMiddleware, submitSurvey);
 
-// Temporary seed route
+// Temporary seed routes
 const seedAdmin = require('../config/seedAdmin');
 router.post('/seed/admin', async (req, res) => {
   try {
     await seedAdmin();
     res.json({ message: 'Admin user seeded successfully' });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+const seedUser = require('../config/seedUser');
+router.post('/seed/teacher', async (req, res) => {
+  try {
+    await seedUser();
+    res.json({ message: 'Teacher user seeded successfully' });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

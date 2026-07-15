@@ -38,13 +38,11 @@ const seedUser = async () => {
     console.log('======================================================\n');
   } catch (error) {
     console.error('Error seeding user:', error);
-  } finally {
-    process.exit();
   }
 };
 
 if (require.main === module) {
-  seedUser();
+  seedUser().then(() => process.exit());
 }
 
 module.exports = seedUser;

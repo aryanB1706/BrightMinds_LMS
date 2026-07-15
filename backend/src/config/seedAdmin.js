@@ -56,13 +56,11 @@ const seedAdmin = async () => {
     console.log('======================================================\n');
   } catch (error) {
     console.error('Error seeding admin user:', error);
-  } finally {
-    process.exit();
   }
 };
 
 if (require.main === module) {
-  seedAdmin();
+  seedAdmin().then(() => process.exit());
 }
 
 module.exports = seedAdmin;

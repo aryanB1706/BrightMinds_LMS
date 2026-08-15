@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
+import { GRADE_LABELS as GRADES } from '../../constants/grades';
 
 const API = `${import.meta.env.VITE_API_URL}/api/admin`;
 
-const GRADES = ['Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
 const SECTIONS = ['A', 'B', 'C', 'D'];
 
 const TABS = [
@@ -24,26 +24,6 @@ function gradeNum(label) {
 }
 
 function AdminControlPanel({ currentUser, token }) {
-  if (currentUser?.role !== 'admin') {
-    return (
-      <div className="max-w-4xl mx-auto my-12 bg-red-50 border-l-4 border-red-500 rounded-2xl p-6 shadow-lg">
-        <div className="flex items-center space-x-3">
-          <div className="shrink-0 text-red-600">
-            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-          </div>
-          <div>
-            <h4 className="font-heading font-extrabold text-red-900 text-lg">Access Prohibited</h4>
-            <p className="text-sm font-medium text-red-800 mt-1">
-              403 Forbidden: You do not possess Administrative Privileges.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   const [activeTab, setActiveTab] = useState('schools');
   const [loading, setLoading] = useState(true);
 
@@ -71,25 +51,32 @@ function AdminControlPanel({ currentUser, token }) {
     'Authorization': `Bearer ${token}`,
   };
 
-  const fetchAll = async () => {
+  const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
+      const h = {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      };
       const [sRes, tRes, stRes] = await Promise.all([
-        fetch(`${API}/schools`, { headers }),
-        fetch(`${API}/teachers`, { headers }),
-        fetch(`${API}/students`, { headers }),
+        fetch(`${API}/schools`, { headers: h }),
+        fetch(`${API}/teachers`, { headers: h }),
+        fetch(`${API}/students`, { headers: h }),
       ]);
       if (sRes.ok) setSchools(await sRes.json());
       if (tRes.ok) setTeachers(await tRes.json());
       if (stRes.ok) setStudents(await stRes.json());
-    } catch (err) {
+    } catch {
       toast.error('Failed to load data from server.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
-  useEffect(() => { fetchAll(); }, [token]);
+  useEffect(() => {
+    const id = setTimeout(() => fetchAll(), 0);
+    return () => clearTimeout(id);
+  }, [fetchAll]);
 
   const filteredStudents = useMemo(() => {
     const schoolFilter = studentSchoolFilter;
@@ -265,6 +252,27 @@ function AdminControlPanel({ currentUser, token }) {
       toast.error('Failed to delete student.');
     }
   };
+
+  // Strict UI Access Control (guard after hooks so they run unconditionally)
+  if (currentUser?.role !== 'admin') {
+    return (
+      <div className="max-w-4xl mx-auto my-12 bg-red-50 border-l-4 border-red-500 rounded-2xl p-6 shadow-lg">
+        <div className="flex items-center space-x-3">
+          <div className="shrink-0 text-red-600">
+            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <div>
+            <h4 className="font-heading font-extrabold text-red-900 text-lg">Access Prohibited</h4>
+            <p className="text-sm font-medium text-red-800 mt-1">
+              403 Forbidden: You do not possess Administrative Privileges.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

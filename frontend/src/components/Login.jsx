@@ -35,7 +35,12 @@ function Login({ onLoginSuccess }) {
         }),
       });
 
-      const data = await response.json();
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(`Server returned an invalid response (${response.status}). Please check your connection.`);
+      }
 
       if (!response.ok) {
         if (data.attemptsRemaining !== undefined) {
@@ -58,15 +63,28 @@ function Login({ onLoginSuccess }) {
     }
   };
 
-  const handleForgotSubmit = (e) => {
+  const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     if (!forgotEmail.trim()) {
       setError('Please enter your email.');
       return;
     }
-    // Mock successful reset link dispatch on client side
-    setForgotSuccess(true);
+    setIsLoading(true);
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: forgotEmail.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+      setForgotSuccess(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -191,7 +209,10 @@ function Login({ onLoginSuccess }) {
               <div>
                 <h4 className="font-heading font-extrabold text-lg text-green-900 mb-2">Reset Link Sent!</h4>
                 <p className="text-sm font-medium leading-relaxed">
-                  A reset link has been dispatched to <strong>{forgotEmail}</strong>.
+                  A reset link has been dispatched to <strong>{forgotEmail}</strong>. It is valid for <strong>24 hours</strong>. Check your inbox (and Spam folder).
+                </p>
+                <p className="text-xs text-slate-500 leading-relaxed mt-2">
+                  In this local development build, the link is printed to the backend terminal (email service is disabled). Use it to set a new password directly.
                 </p>
               </div>
               <button
@@ -223,7 +244,7 @@ function Login({ onLoginSuccess }) {
                 
                 {/* Helper text guide inside light slate/blue container */}
                 <div className="bg-slate-50 border border-slate-200 p-3 rounded-md text-xs text-slate-600 mt-2">
-                  ℹ️ Enter your registered school Email ID. A secure, 15-minute temporary reset link will be dispatched to your inbox. Please check your Spam folder if not received within 2 minutes.
+                  ℹ️ Enter your registered school Email ID. A secure password-reset link (valid for 24 hours) will be dispatched to your inbox. Please check your Spam folder if not received within 2 minutes.
                 </div>
               </div>
 

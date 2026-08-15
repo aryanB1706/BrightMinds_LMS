@@ -26,3 +26,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .DS_Store
+
+# Runtime data (student reports, uploaded PDFs, local scripts)
+backend/uploads/
+backend/pdf_reports/
+backend/seed_test_data.js

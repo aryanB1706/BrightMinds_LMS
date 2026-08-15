@@ -1,99 +1,98 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
 
-/**
- * SurveyModule component (Refactored for RBAC Access Control)
- * Renders Configuration Panel for Admin and Shareable Embedded Form for Teachers.
- * 
- * @param {Object} props
- * @param {Object} props.user - Logged-in user information (expects role)
- * @param {string} props.token - JWT Auth Token
- */
+const API = import.meta.env.VITE_API_URL;
+
+function embedOf(url) {
+  if (!url) return '';
+  return url.includes('embedded=true') ? url : url + (url.includes('?') ? '&' : '?') + 'embedded=true';
+}
+
+function shareOf(url) {
+  return (url || '').replace(/[?&]embedded=true/g, '');
+}
+
 function SurveyModule({ user, token }) {
   const role = user?.role || 'teacher';
+  const isAdmin = role === 'admin';
 
-  // Configured survey URLs state, persisted in localStorage so changes survive logout/login
-  const [surveyUrls, setSurveyUrls] = useState(() => {
-    const saved = localStorage.getItem('brightminds_survey_config');
-    if (saved) {
-      try {
-        return JSON.parse(saved);
-      } catch (e) {
-        console.error("Error parsing saved survey config:", e);
-      }
-    }
-    return {
-      embed: "https://docs.google.com/forms/d/e/1FAIpQLSdy_VwMsk2l4h3qI9jZt3Z9G36-L79tN5Z3XWJ2e4x0oO2g8Q/viewform?embedded=true",
-      share: "https://docs.google.com/forms/d/e/1FAIpQLSdy_VwMsk2l4h3qI9jZt3Z9G36-L79tN5Z3XWJ2e4x0oO2g8Q/viewform"
-    };
-  });
+  const [surveyUrl, setSurveyUrl] = useState('');
+  const [adminInputUrl, setAdminInputUrl] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  // Admin Config form input state
-  const [adminInputUrl, setAdminInputUrl] = useState(surveyUrls.embed);
+  useEffect(() => {
+    fetch(`${API}/api/settings/survey`, { headers: { 'Authorization': `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : { googleFormUrl: '' }))
+      .then((data) => {
+        setSurveyUrl(data.googleFormUrl || '');
+        setAdminInputUrl(data.googleFormUrl || (isAdmin ? '' : ''));
+      })
+      .catch(() => setSurveyUrl(''))
+      .finally(() => setLoading(false));
+  }, [token, isAdmin]);
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(surveyUrls.share);
-    toast.success("Survey link copied to clipboard!", {
-      duration: 3000,
-      icon: '📋'
-    });
+    const share = shareOf(surveyUrl);
+    if (!share) { toast.error('No survey link configured yet.', { duration: 2500 }); return; }
+    navigator.clipboard.writeText(share);
+    toast.success('Survey link copied to clipboard!', { duration: 3000, icon: '📋' });
   };
 
-  const handleSaveConfig = (e) => {
+  const handleSaveConfig = async (e) => {
     e.preventDefault();
     if (!adminInputUrl.trim()) {
-      toast.error("Please enter a valid Google Form URL.");
+      toast.error('Please enter a valid Google Form URL.');
       return;
     }
-
-    let inputUrlClean = adminInputUrl.trim();
-    
-    // Ensure embed URL contains embedded=true query parameter
-    let embedUrl = inputUrlClean;
-    if (!embedUrl.includes('embedded=true')) {
-      embedUrl += (embedUrl.includes('?') ? '&' : '?') + 'embedded=true';
+    setSaving(true);
+    try {
+      const res = await fetch(`${API}/api/settings/survey`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ googleFormUrl: adminInputUrl.trim() }),
+      });
+      if (!res.ok) throw new Error('Failed to save survey config.');
+      const data = await res.json();
+      setSurveyUrl(data.googleFormUrl || '');
+      toast.success('Google Form Embed Link updated successfully!', { icon: '⚙️', duration: 3000 });
+    } catch (err) {
+      toast.error(err.message, { duration: 3000 });
+    } finally {
+      setSaving(false);
     }
-
-    // Derive share URL by stripping out the embedded query parameter
-    const shareUrl = inputUrlClean.replace(/[?&]embedded=true/g, '');
-
-    const newUrls = {
-      embed: embedUrl,
-      share: shareUrl
-    };
-
-    setSurveyUrls(newUrls);
-    localStorage.setItem('brightminds_survey_config', JSON.stringify(newUrls));
-
-    toast.success("Google Form Embed Link updated successfully!", {
-      icon: '⚙️',
-      duration: 3000
-    });
   };
 
-  // Construct Web Intents for social/email sharing
-  const whatsAppIntent = `https://wa.me/?text=${encodeURIComponent(
-    `Dear Parent, please take a few minutes to fill out the BRIGHTMINDS Parent Feedback Survey: ${surveyUrls.share}`
-  )}`;
+  const shareUrl = shareOf(surveyUrl);
+  const embedUrl = embedOf(surveyUrl);
 
-  const emailIntent = `mailto:?subject=${encodeURIComponent(
-    "BRIGHTMINDS LMS: Parent Feedback Survey Request"
-  )}&body=${encodeURIComponent(
-    `Dear Parent,\n\nPlease click the link below to complete the Parent Feedback Survey. Your valuable input helps us improve academic program delivery:\n\nLink: ${surveyUrls.share}\n\nThank you,\nBrightMinds Educator`
-  )}`;
+  const whatsAppIntent = shareUrl
+    ? `https://wa.me/?text=${encodeURIComponent(`Dear Parent, please take a few minutes to fill out the BRIGHTMINDS Parent Feedback Survey: ${shareUrl}`)}`
+    : '#';
 
-  // Generate QR Code URL using QRServer API
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(
-    surveyUrls.share
-  )}`;
+  const emailIntent = shareUrl
+    ? `mailto:?subject=${encodeURIComponent('BRIGHTMINDS LMS: Parent Feedback Survey Request')}&body=${encodeURIComponent(
+        `Dear Parent,\n\nPlease click the link below to complete the Parent Feedback Survey. Your valuable input helps us improve academic program delivery:\n\nLink: ${shareUrl}\n\nThank you,\nBrightMinds Educator`)}`
+    : '#';
+
+  const qrCodeUrl = shareUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(shareUrl)}`
+    : '';
+
+  if (loading) {
+    return (
+      <div className="w-full max-w-4xl mx-auto flex justify-center py-16 animate-in fade-in duration-200">
+        <div className="w-10 h-10 border-4 border-brand-teal border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   // 1. ADMIN VIEW
-  if (role === 'admin') {
+  if (isAdmin) {
     return (
       <div className="w-full max-w-4xl mx-auto space-y-8 animate-in fade-in duration-200">
-        <Toaster position="top-right" />
+        <Toaster position="top-right" toastOptions={{ style: { fontSize: '13px', fontWeight: 600 } }} />
 
-        {/* Admin Header */}
         <div className="border-b border-gray-100 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h3 className="font-heading font-extrabold text-sm md:text-base text-brand-navy tracking-wider uppercase">
@@ -108,21 +107,20 @@ function SurveyModule({ user, token }) {
           </span>
         </div>
 
-        {/* Admin Settings Card */}
         <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
           <div className="space-y-1">
             <h4 className="font-heading font-extrabold text-base text-brand-navy">
               Google Form Link Configuration
             </h4>
             <p className="text-xs text-gray-500 font-medium">
-              Update the Google Form URL distributed to educators. Changing this link automatically synchronizes both embedded viewer frames and sharing intents.
+              Update the Google Form URL distributed to educators. Changing this link automatically synchronizes both the embedded viewer frame and sharing intents for all users.
             </p>
           </div>
 
           <form onSubmit={handleSaveConfig} className="space-y-4">
             <div className="space-y-2">
               <label className="text-xs font-bold text-brand-navy block">
-                Update Google Form Embed Link
+                Google Form URL
               </label>
               <input
                 type="text"
@@ -136,15 +134,15 @@ function SurveyModule({ user, token }) {
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="bg-[#1A7A6E] hover:bg-brand-navy text-white font-extrabold text-xs px-6 py-3 rounded-xl transition-all duration-200 shadow-sm cursor-pointer"
+                disabled={saving}
+                className="bg-[#1A7A6E] hover:bg-brand-navy text-white font-extrabold text-xs px-6 py-3 rounded-xl transition-all duration-200 shadow-sm cursor-pointer disabled:opacity-50"
               >
-                Save Changes
+                {saving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </form>
         </div>
 
-        {/* Live Preview Iframe Container */}
         <div className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm">
           <div className="bg-slate-50 px-6 py-3.5 border-b border-slate-100 flex items-center justify-between">
             <h5 className="font-heading font-extrabold text-xs text-brand-navy uppercase tracking-wide">
@@ -154,18 +152,23 @@ function SurveyModule({ user, token }) {
               Embedded Frame Preview
             </span>
           </div>
-          <div className="w-full h-80 bg-slate-50 border-0 relative">
+          {embedUrl ? (
             <iframe
-              src={surveyUrls.embed}
+              src={embedUrl}
               title="Admin Survey Link Live Preview"
-              className="w-full h-full border-0"
+              className="w-full h-80 border-0"
               loading="lazy"
             >
               Loading survey embed preview...
             </iframe>
-          </div>
+          ) : (
+            <div className="w-full h-80 flex flex-col items-center justify-center gap-2 text-center px-6">
+              <div className="text-3xl">📋</div>
+              <p className="text-xs text-gray-500 font-medium">No survey configured yet.</p>
+              <p className="text-[10px] text-gray-400">Enter a Google Form URL above and save — it will appear here and for all teachers.</p>
+            </div>
+          )}
         </div>
-
       </div>
     );
   }
@@ -173,9 +176,8 @@ function SurveyModule({ user, token }) {
   // 2. TEACHER VIEW (DEFAULT)
   return (
     <div className="w-full max-w-7xl mx-auto space-y-6 animate-in fade-in duration-200">
-      <Toaster position="top-right" />
+      <Toaster position="top-right" toastOptions={{ style: { fontSize: '13px', fontWeight: 600 } }} />
 
-      {/* Teacher Header */}
       <div className="border-b border-gray-100 pb-4 text-center md:text-left flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="font-heading font-extrabold text-sm md:text-base text-[#1A7A6E] tracking-wider uppercase">
@@ -192,10 +194,7 @@ function SurveyModule({ user, token }) {
         </div>
       </div>
 
-      {/* Responsive Two-Column Grid Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        
-        {/* Left Column (8 cols): Responsive Embedded Google Form */}
         <div className="lg:col-span-8 bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-shadow duration-300">
           <div className="bg-[#1B3A6B] p-4 flex items-center justify-between border-b border-slate-100">
             <h4 className="font-heading font-bold text-sm text-white flex items-center gap-2">
@@ -209,23 +208,28 @@ function SurveyModule({ user, token }) {
             </span>
           </div>
 
-          <div className="w-full relative bg-slate-50 min-h-[600px] h-[650px]">
-            <iframe
-              src={surveyUrls.embed}
-              title="Parent Feedback Survey Embed"
-              className="w-full h-full border-0 rounded-b-3xl"
-              allow="autoplay"
-              loading="lazy"
-            >
-              Loading parent feedback questionnaire...
-            </iframe>
-          </div>
+          {embedUrl ? (
+            <div className="w-full relative bg-slate-50 min-h-[600px] h-[650px]">
+              <iframe
+                src={embedUrl}
+                title="Parent Feedback Survey Embed"
+                className="w-full h-full border-0 rounded-b-3xl"
+                allow="autoplay"
+                loading="lazy"
+              >
+                Loading parent feedback questionnaire...
+              </iframe>
+            </div>
+          ) : (
+            <div className="w-full min-h-[400px] flex flex-col items-center justify-center gap-3 bg-slate-50 text-center px-6 py-10">
+              <div className="text-4xl">📋</div>
+              <p className="text-sm text-gray-500 font-semibold">Survey not configured yet.</p>
+              <p className="text-xs text-gray-400">Your school administrator has not set a Parent Feedback survey link. Check back later.</p>
+            </div>
+          )}
         </div>
 
-        {/* Right Column (4 cols): Sharing Action Card & QR Code */}
         <div className="lg:col-span-4 space-y-6">
-          
-          {/* Card 1: Share Survey Panel */}
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-6 hover:shadow-md transition-shadow duration-300">
             <div className="space-y-1">
               <h4 className="font-heading font-extrabold text-base text-brand-navy">
@@ -236,28 +240,25 @@ function SurveyModule({ user, token }) {
               </p>
             </div>
 
-            {/* Quick action buttons list */}
             <div className="space-y-3">
-              {/* WhatsApp Share */}
               <a
                 href={whatsAppIntent}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full flex items-center justify-between bg-[#25D366] hover:bg-[#20ba5a] text-white font-extrabold text-xs px-4 py-3 rounded-2xl transition-all duration-200 shadow-sm hover:shadow"
+                className="w-full flex items-center justify-between bg-[#25D366] hover:bg-[#20ba5a] text-white font-extrabold text-xs px-4 py-3 rounded-2xl transition-all duration-200 shadow-sm hover:shadow disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span className="flex items-center gap-2">
                   <svg className="w-4 h-4 fill-white" viewBox="0 0 24 24">
-                    <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.455L0 24zm6.59-4.846c1.6.95 2.519 1.483 4.53 1.485 5.705.003 10.29-4.586 10.293-10.294.002-2.761-1.073-5.357-3.027-7.313C16.49 1.075 13.895.003 11.13.003c-5.708 0-10.29 4.586-10.293 10.293-.001 2.01.52 3.013 1.485 4.618L1.319 20.8l5.328-1.646z" />
+                    <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.455L0 24zm6.59-4.846c1.6.95 2.519 1.483 4.53 1.485 5.705.003 10.29-4.586 10.293-10.294.002-2.761-1.073-5.357-3.027-7.313C16.49 1.075 13.895.003 11.13.003 5.422.002.84 4.588.837 10.293c-.001 2.011.521 3.014 1.486 4.619L1.319 20.8l5.328-1.646c1.6.95 2.519 1.483 4.53 1.485 5.706.003 10.291-4.586 10.294-10.294a10.24 10.24 0 00-2.787-7.283z" />
                   </svg>
                   Share via WhatsApp
                 </span>
                 <span className="text-[9px] uppercase tracking-wider opacity-85">Open &rarr;</span>
               </a>
 
-              {/* Email Share */}
               <a
                 href={emailIntent}
-                className="w-full flex items-center justify-between bg-[#1A7A6E] hover:bg-[#1B3A6B] text-white font-extrabold text-xs px-4 py-3 rounded-2xl transition-all duration-200 shadow-sm hover:shadow"
+                className="w-full flex items-center justify-between bg-brand-teal hover:bg-[#1B3A6B] text-white font-extrabold text-xs px-4 py-3 rounded-2xl transition-all duration-200 shadow-sm hover:shadow"
               >
                 <span className="flex items-center gap-2">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -268,14 +269,13 @@ function SurveyModule({ user, token }) {
                 <span className="text-[9px] uppercase tracking-wider opacity-85">Mail &rarr;</span>
               </a>
 
-              {/* Copy Link Button */}
               <button
                 onClick={handleCopyLink}
                 className="w-full flex items-center justify-between border border-slate-300 hover:border-slate-400 bg-white text-slate-700 hover:bg-slate-50 font-extrabold text-xs px-4 py-3 rounded-2xl transition-all duration-200 shadow-sm cursor-pointer"
               >
                 <span className="flex items-center gap-2">
                   <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002-2V7a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h2m8-16h2a2 2 0 012 2v12a2 2 0 01-2 2h-2M9 5h6m-6 4h6m-6 4h6" />
                   </svg>
                   Copy Survey URL
                 </span>
@@ -284,26 +284,29 @@ function SurveyModule({ user, token }) {
             </div>
           </div>
 
-          {/* Card 2: QR Code Integration */}
           <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm text-center space-y-4 hover:shadow-md transition-shadow duration-300">
             <h5 className="font-heading font-extrabold text-sm text-brand-navy">
               Mobile QR Code
             </h5>
-            <div className="bg-slate-50 border border-slate-100 p-4 rounded-2xl inline-flex justify-center items-center shadow-inner">
-              <img
-                src={qrCodeUrl}
-                alt="Survey Link QR Code"
-                className="w-36 h-36 object-contain"
-                loading="lazy"
-              />
-            </div>
-            <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
-              Scan to open on mobile
-            </p>
+            {qrCodeUrl ? (
+              <>
+                <div className="bg-slate-50 border border-slate-100 p-4 rounded-2xl inline-flex justify-center items-center shadow-inner">
+                  <img
+                    src={qrCodeUrl}
+                    alt="Survey Link QR Code"
+                    className="w-36 h-36 object-contain"
+                    loading="lazy"
+                  />
+                </div>
+                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
+                  Scan to open on mobile
+                </p>
+              </>
+            ) : (
+              <p className="text-xs text-gray-400 py-6">QR code appears once the admin configures a survey link.</p>
+            )}
           </div>
-
         </div>
-
       </div>
     </div>
   );

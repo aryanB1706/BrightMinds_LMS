@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 
 function ChangePassword({ token, onChangePasswordSuccess }) {
   const [newPassword, setNewPassword] = useState('');
@@ -6,31 +6,14 @@ function ChangePassword({ token, onChangePasswordSuccess }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Policy checklist state indicators
-  const [rules, setRules] = useState({
-    length: false,
-    uppercase: false,
-    number: false,
-    specialChar: false,
-    match: false,
-  });
-
-  useEffect(() => {
-    // Perform dynamic check validations
-    const lengthCheck = newPassword.length >= 8;
-    const uppercaseCheck = /[A-Z]/.test(newPassword);
-    const numberCheck = /[0-9]/.test(newPassword);
-    const specialCharCheck = /[!@#$%^&*(){}[\]\.]/.test(newPassword);
-    const matchCheck = newPassword !== '' && newPassword === confirmPassword;
-
-    setRules({
-      length: lengthCheck,
-      uppercase: uppercaseCheck,
-      number: numberCheck,
-      specialChar: specialCharCheck,
-      match: matchCheck,
-    });
-  }, [newPassword, confirmPassword]);
+  // Policy checklist indicators (derived, no effect needed)
+  const rules = useMemo(() => ({
+    length: newPassword.length >= 8,
+    uppercase: /[A-Z]/.test(newPassword),
+    number: /[0-9]/.test(newPassword),
+    specialChar: /[!@#$%^&*(){}[\].,]/.test(newPassword),
+    match: newPassword !== '' && newPassword === confirmPassword,
+  }), [newPassword, confirmPassword]);
 
   // Submit button is disabled unless all requirements are met
   const isFormValid = rules.length && rules.uppercase && rules.number && rules.specialChar && rules.match;
@@ -54,7 +37,12 @@ function ChangePassword({ token, onChangePasswordSuccess }) {
         }),
       });
 
-      const data = await response.json();
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error('Server returned an invalid response. Please try again.');
+      }
 
       if (!response.ok) {
         throw new Error(data.error || 'Password update failed.');

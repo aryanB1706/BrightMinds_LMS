@@ -15,6 +15,8 @@ function LandingPage({ onLoginClick }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const [devResetLink, setDevResetLink] = useState(null);
+  const [registeredEmail, setRegisteredEmail] = useState(null);
   const [showAboutModal, setShowAboutModal] = useState(false);
 
   // Field change handler
@@ -63,13 +65,20 @@ function LandingPage({ onLoginClick }) {
         }),
       });
 
-      const data = await response.json();
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(`Server returned an invalid response (${response.status}). Please check your connection.`);
+      }
 
       if (!response.ok) {
         throw new Error(data.error || 'Registration failed. Please try again.');
       }
 
-      // Toggle the success state on success (200 OK)
+      // Toggle the success state on success
+      setRegisteredEmail(emailID.trim());
+      setDevResetLink(data.devResetLink || null);
       setSuccess(true);
     } catch (err) {
       setError(err.message);
@@ -196,6 +205,21 @@ function LandingPage({ onLoginClick }) {
                     <p className="text-sm font-medium leading-relaxed">
                       A link has been sent to your email ID with your Login and Password.
                     </p>
+                    {registeredEmail && (
+                      <p className="text-sm font-medium leading-relaxed mt-1">
+                        Your suggested username is <strong>{registeredEmail.split('@')[0].split('.').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join(' ')}</strong>'s firstname.lastname format — use it to log in after setting your password.
+                      </p>
+                    )}
+                    {devResetLink && (
+                      <div className="mt-3 bg-slate-50 border border-slate-200 rounded-xl p-3 text-left text-xs text-slate-600">
+                        <p className="font-semibold text-slate-700 mb-1">
+                          ⚙️ Local build only — email service is disabled. Open your password-set link directly:
+                        </p>
+                        <a href={devResetLink} className="break-all text-brand-teal hover:underline font-mono">
+                          {devResetLink}
+                        </a>
+                      </div>
+                    )}
                   </div>
                   <button
                     onClick={onLoginClick}

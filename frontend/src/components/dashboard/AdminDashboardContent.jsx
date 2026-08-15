@@ -1,34 +1,56 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
-function AdminDashboardContent({ user }) {
+const API = import.meta.env.VITE_API_URL;
+
+function AdminDashboardContent({ token, onNavigate }) {
+  const [stats, setStats] = useState(null);
   const [inspectingGrade, setInspectingGrade] = useState(null);
 
-  // Mock analytics data for grades inspection
-  const gradeAnalytics = {
-    4: {
-      activeStudents: 32,
-      rubricCompleted: '82%',
-      lastActive: '12 mins ago',
-      topModule: 'Resilient Minds - Module 1',
+  useEffect(() => {
+    fetch(`${API}/api/dashboard/stats`, { headers: { 'Authorization': `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setStats)
+      .catch(() => setStats(null));
+  }, [token]);
+
+  const students = stats?.students ?? 0;
+  const teachers = stats?.teachers ?? 0;
+  const gradedStudents = stats?.gradedStudents ?? 0;
+  const contentCount = stats?.contentCount ?? 0;
+  const queryCount = stats?.queryCount ?? 0;
+  const grades = stats?.grades || [];
+  const totalSlots = grades.reduce((acc, g) => acc + g.studentCount, 0) || 1;
+  const compliancePct = Math.round((gradedStudents / totalSlots) * 100);
+
+  const inspected = grades.find((g) => g.grade === inspectingGrade);
+  const inspectedPct = inspected && inspected.studentCount > 0
+    ? Math.round((inspected.gradedStudents / inspected.studentCount) * 100)
+    : 0;
+
+  const kpiCards = [
+    {
+      label: 'Roster Strength',
+      value: `${students}`,
+      sub: `${students} students · ${teachers} teachers enrolled`,
+      icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z',
     },
-    5: {
-      activeStudents: 35,
-      rubricCompleted: '68%',
-      lastActive: '5 mins ago',
-      topModule: 'Respectful Voices - Module 2',
+    {
+      label: 'Rubric Compliance',
+      value: `${compliancePct}%`,
+      sub: `${gradedStudents} of ${students} students scored across all grades`,
+      icon: 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z',
     },
-    6: {
-      activeStudents: 28,
-      rubricCompleted: '85%',
-      lastActive: '1 hour ago',
-      topModule: 'Inclusive Leadership - Module 3',
+    {
+      label: 'Curriculum & Queries',
+      value: `${contentCount} / ${queryCount}`,
+      sub: `${contentCount} workbooks uploaded · ${queryCount} open queries`,
+      icon: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253',
     },
-  };
+  ];
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
-      
-      {/* Header Tag */}
+
       <div className="border-b border-gray-100 pb-3 flex justify-between items-center">
         <h3 className="font-heading font-extrabold text-sm md:text-base text-[#C8962E] tracking-wider uppercase">
           [ ADMINISTRATIVE COMMAND CENTER • ASCENDIA GLOBAL NETWORK ]
@@ -36,114 +58,87 @@ function AdminDashboardContent({ user }) {
         <span className="text-xs text-gray-400 font-bold uppercase tracking-wider">Admin Portal</span>
       </div>
 
-      {/* Top High-Level KPI Cards (3-Column Grid) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        {/* KPI 1: Total Roster Strength */}
-        <div className="bg-[#F5F5F5] rounded-3xl p-6 border border-gray-200/50 flex flex-col justify-between hover:shadow-md transition-all duration-300">
-          <div className="flex justify-between items-start">
-            <span className="text-[10px] font-extrabold text-[#1B3A6B] uppercase tracking-widest bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-full">
-              Roster Strength
-            </span>
-            <div className="text-[#C8962E] p-1">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
+        {kpiCards.map((kpi) => (
+          <div key={kpi.label} className="bg-[#F5F5F5] rounded-3xl p-6 border border-gray-200/50 flex flex-col justify-between hover:shadow-md transition-all duration-300">
+            <div className="flex justify-between items-start">
+              <span className="text-[10px] font-extrabold text-[#1B3A6B] uppercase tracking-widest bg-blue-50 border border-blue-100 px-2.5 py-1 rounded-full">
+                {kpi.label}
+              </span>
+              <div className="text-[#C8962E] p-1">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={kpi.icon} />
+                </svg>
+              </div>
+            </div>
+            <div className="mt-4">
+              <h4 className="text-3xl font-heading font-black text-brand-navy">{kpi.value}</h4>
+              <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-1">{kpi.sub}</p>
             </div>
           </div>
-          <div className="mt-4">
-            <h4 className="text-3xl font-heading font-black text-brand-navy">18 / 2</h4>
-            <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-1">
-              18 Active Teachers / 2 Deactivated
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 2: School Rubric Compliance */}
-        <div className="bg-[#F5F5F5] rounded-3xl p-6 border border-gray-200/50 flex flex-col justify-between hover:shadow-md transition-all duration-300">
-          <div className="flex justify-between items-start">
-            <span className="text-[10px] font-extrabold text-brand-teal uppercase tracking-widest bg-teal-50 border border-teal-100 px-2.5 py-1 rounded-full">
-              Compliance
-            </span>
-            <div className="text-[#C8962E] p-1">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-4">
-            <h4 className="text-3xl font-heading font-black text-brand-navy">78%</h4>
-            <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-1">
-              78% Overall Rubric Data Entered
-            </p>
-          </div>
-        </div>
-
-        {/* KPI 3: Active Dispatches */}
-        <div className="bg-[#F5F5F5] rounded-3xl p-6 border border-gray-200/50 flex flex-col justify-between hover:shadow-md transition-all duration-300">
-          <div className="flex justify-between items-start">
-            <span className="text-[10px] font-extrabold text-brand-gold uppercase tracking-widest bg-amber-50 border border-amber-100 px-2.5 py-1 rounded-full">
-              Dispatches Status
-            </span>
-            <div className="text-[#C8962E] p-1">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-4">
-            <h4 className="text-3xl font-heading font-black text-brand-navy">Active</h4>
-            <p className="text-xs text-gray-500 font-bold uppercase tracking-wider mt-1">
-              Grade 4, 5 & 6 Modules Live
-            </p>
-          </div>
-        </div>
-
+        ))}
       </div>
 
-      {/* Multi-Class Inspection Grid */}
       <div className="space-y-4 pt-4">
         <h4 className="font-heading font-extrabold text-lg text-brand-navy border-l-4 border-[#C8962E] pl-3">
           Multi-Class Inspection Roster
         </h4>
-        
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[4, 5, 6].map((grade) => (
-            <div 
-              key={grade} 
-              className="bg-white rounded-3xl p-6 border border-gray-200/60 shadow-sm hover:shadow-md hover:border-brand-gold/40 transition-all duration-300 flex flex-col justify-between"
-            >
-              <div className="space-y-3">
-                <div className="w-12 h-12 bg-brand-navy/5 text-brand-navy rounded-2xl flex items-center justify-center font-heading font-extrabold text-lg">
-                  G{grade}
-                </div>
-                <h5 className="font-heading font-bold text-base text-brand-navy">
-                  Grade {grade} Classroom
-                </h5>
-                <p className="text-xs text-gray-500">
-                  Monitor compliance metrics, module dispatches, and grading activity for Grade {grade} teachers.
-                </p>
-              </div>
 
-              <button
-                onClick={() => setInspectingGrade(grade)}
-                className="mt-6 w-full bg-[#1B3A6B] hover:bg-[#C8962E] text-white font-bold text-xs py-2.5 rounded-xl transition-all duration-300 cursor-pointer shadow-sm"
-              >
-                Inspect Classroom
-              </button>
-            </div>
-          ))}
-        </div>
+        {grades.length === 0 ? (
+          <div className="bg-slate-50 border border-slate-200/60 rounded-3xl p-12 text-center">
+            <p className="text-sm font-semibold text-slate-500">No student data recorded across grades yet.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {grades.slice(0, 6).map((g) => {
+              const p = g.studentCount > 0 ? Math.round((g.gradedStudents / g.studentCount) * 100) : 0;
+              const meta = AdminDashboardLabels[g.grade] || {};
+              return (
+                <div
+                  key={g.grade}
+                  className="bg-white rounded-3xl p-6 border border-gray-200/60 shadow-sm hover:shadow-md hover:border-brand-gold/40 transition-all duration-300 flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div className={`w-12 h-12 ${meta.bg || 'bg-brand-navy/5'} ${meta.text || 'text-brand-navy'} rounded-2xl flex items-center justify-center font-heading font-extrabold text-lg`}>
+                      G{g.grade}
+                    </div>
+                    <h5 className="font-heading font-bold text-base text-brand-navy">
+                      Grade {g.grade} Classroom
+                    </h5>
+                    <div className="space-y-1.5 text-xs">
+                      <div className="flex justify-between font-semibold">
+                        <span className="text-gray-500">Students</span>
+                        <span className="text-brand-navy font-bold">{g.studentCount}</span>
+                      </div>
+                      <div className="flex justify-between font-semibold">
+                        <span className="text-gray-500">Rubric scored</span>
+                        <span className={g.gradedStudents > 0 ? 'text-brand-teal font-extrabold' : 'text-gray-400'}>{p}%</span>
+                      </div>
+                      <div className="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden mt-1">
+                        <div className="bg-[#1A7A6E] h-full rounded-full" style={{ width: `${p}%` }}></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => setInspectingGrade(g.grade)}
+                    className="mt-6 w-full bg-[#1B3A6B] hover:bg-[#C8962E] text-white font-bold text-xs py-2.5 rounded-xl transition-all duration-300 cursor-pointer shadow-sm"
+                  >
+                    Inspect Classroom
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Inspection Modal Overlay */}
-      {inspectingGrade && (
+      {inspected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fade-in">
           <div className="bg-white rounded-3xl max-w-md w-full p-8 border border-gray-200/50 shadow-2xl relative animate-in zoom-in-95 duration-200">
-            
             <button
               onClick={() => setInspectingGrade(null)}
-              className="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors"
+              className="absolute top-6 right-6 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -156,44 +151,59 @@ function AdminDashboardContent({ user }) {
                   Classroom Audit
                 </span>
                 <h3 className="font-heading font-extrabold text-2xl text-brand-navy mt-2">
-                  Grade {inspectingGrade} Analytics
+                  Grade {inspected.grade} Analytics
                 </h3>
-                <p className="text-xs text-gray-400 mt-1">Live overview of classroom module completion</p>
+                <p className="text-xs text-gray-400 mt-1">Live overview of classroom rubric completion</p>
               </div>
 
               <div className="divide-y divide-gray-100 bg-brand-grey rounded-2xl border border-gray-200/50 overflow-hidden">
                 <div className="p-4 flex justify-between text-xs font-semibold">
-                  <span className="text-gray-500">Active Students</span>
-                  <span className="text-brand-navy font-bold">{gradeAnalytics[inspectingGrade].activeStudents} Students</span>
+                  <span className="text-gray-500">Registered Students</span>
+                  <span className="text-brand-navy font-bold">{inspected.studentCount}</span>
                 </div>
                 <div className="p-4 flex justify-between text-xs font-semibold">
                   <span className="text-gray-500">Rubric Completed</span>
-                  <span className="text-brand-teal font-extrabold">{gradeAnalytics[inspectingGrade].rubricCompleted}</span>
+                  <span className="text-brand-teal font-extrabold">{inspectedPct}%</span>
                 </div>
                 <div className="p-4 flex justify-between text-xs font-semibold">
-                  <span className="text-gray-500">Top Performing Module</span>
-                  <span className="text-brand-navy font-bold">{gradeAnalytics[inspectingGrade].topModule}</span>
+                  <span className="text-gray-500">Grades Scored</span>
+                  <span className="text-brand-navy font-bold">{inspected.gradedStudents} students</span>
                 </div>
                 <div className="p-4 flex justify-between text-xs font-semibold">
-                  <span className="text-gray-500">Last Roster Activity</span>
-                  <span className="text-gray-400 font-medium">{gradeAnalytics[inspectingGrade].lastActive}</span>
+                  <span className="text-gray-500">Workbooks in Library</span>
+                  <span className="text-gray-400 font-medium">{inspected.contentCount}</span>
                 </div>
               </div>
 
-              <button
-                onClick={() => setInspectingGrade(null)}
-                className="w-full bg-[#1B3A6B] hover:bg-brand-teal text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 text-xs cursor-pointer shadow-md"
-              >
-                Close Audit Inspection
-              </button>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setInspectingGrade(null)}
+                  className="flex-1 border-2 border-slate-300 text-slate-500 hover:border-slate-400 font-bold py-3 px-4 rounded-xl transition-all duration-300 text-xs cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  onClick={() => { setInspectingGrade(null); onNavigate('User Management'); }}
+                  className="flex-1 bg-[#1B3A6B] hover:bg-brand-teal text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 text-xs cursor-pointer shadow-md"
+                >
+                  View Teachers
+                </button>
+              </div>
             </div>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }
+
+const AdminDashboardLabels = {
+  4: { module: 'Emotional Resilience Basics', text: 'text-brand-teal', bg: 'bg-teal-50' },
+  5: { module: 'Conflict Resolution', text: 'text-brand-gold', bg: 'bg-amber-50' },
+  6: { module: 'Adaptive Thinking', text: 'text-[#1A7A6E]', bg: 'bg-slate-100' },
+  7: { module: 'Media Literacy', text: 'text-brand-navy', bg: 'bg-blue-50' },
+  8: { module: 'Self-Regulation', text: 'text-brand-teal', bg: 'bg-teal-50' },
+  9: { module: 'Leadership', text: 'text-[#C8962E]', bg: 'bg-amber-50' },
+};
 
 export default AdminDashboardContent;

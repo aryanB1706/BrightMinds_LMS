@@ -1,27 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 function UserManagement({ token, currentUser }) {
-  // 1. Strict UI Access Control
-  if (currentUser?.role !== 'admin') {
-    return (
-      <div className="max-w-4xl mx-auto my-12 bg-red-50 border-l-4 border-red-500 rounded-2xl p-6 shadow-lg animate-pulse">
-        <div className="flex items-center space-x-3">
-          <div className="shrink-0 text-red-600">
-            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-          </div>
-          <div>
-            <h4 className="font-heading font-extrabold text-red-900 text-lg">Access Prohibited</h4>
-            <p className="text-sm font-medium text-red-800 mt-1">
-              403 Forbidden: You do not possess Administrative Privileges to view or modify the School Roster.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   // State Declarations
   const [teachers, setTeachers] = useState([]);
   const [schools, setSchools] = useState([]);
@@ -51,7 +30,7 @@ function UserManagement({ token, currentUser }) {
   const [success, setSuccess] = useState(null);
 
   // Fetch all initial data
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
@@ -79,11 +58,12 @@ function UserManagement({ token, currentUser }) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
-    fetchData();
-  }, [token]);
+    const id = setTimeout(() => fetchData(), 0);
+    return () => clearTimeout(id);
+  }, [fetchData]);
 
   // Handle Search Filter
   const filteredTeachers = teachers.filter((t) => {
@@ -127,7 +107,8 @@ function UserManagement({ token, currentUser }) {
         }),
       });
 
-      const data = await response.json();
+      let data;
+      try { data = await response.json(); } catch { throw new Error('Server returned an invalid response.'); }
       if (!response.ok) throw new Error(data.error || 'Failed to create teacher account.');
 
       setSuccess(`Teacher account created successfully! Temporary password is 'Welcome123!'`);
@@ -177,7 +158,8 @@ function UserManagement({ token, currentUser }) {
         }),
       });
 
-      const data = await response.json();
+      let data;
+      try { data = await response.json(); } catch { throw new Error('Server returned an invalid response.'); }
       if (!response.ok) throw new Error(data.error || 'Failed to update teacher account.');
 
       setSuccess('Teacher account updated successfully.');
@@ -204,7 +186,8 @@ function UserManagement({ token, currentUser }) {
         },
       });
 
-      const data = await response.json();
+      let data;
+      try { data = await response.json(); } catch { throw new Error('Server returned an invalid response.'); }
       if (!response.ok) throw new Error(data.error || 'Failed to toggle account status.');
 
       // Instant UI State update without reloading the page
@@ -217,6 +200,27 @@ function UserManagement({ token, currentUser }) {
       setError(err.message);
     }
   };
+
+  // Strict UI Access Control (guard after hooks so they run unconditionally)
+  if (currentUser?.role !== 'admin') {
+    return (
+      <div className="max-w-4xl mx-auto my-12 bg-red-50 border-l-4 border-red-500 rounded-2xl p-6 shadow-lg animate-pulse">
+        <div className="flex items-center space-x-3">
+          <div className="shrink-0 text-red-600">
+            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <div>
+            <h4 className="font-heading font-extrabold text-red-900 text-lg">Access Prohibited</h4>
+            <p className="text-sm font-medium text-red-800 mt-1">
+              403 Forbidden: You do not possess Administrative Privileges to view or modify the School Roster.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">

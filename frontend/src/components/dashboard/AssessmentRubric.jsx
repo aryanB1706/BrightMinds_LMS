@@ -147,7 +147,8 @@ function AssessmentRubric({ user, token }) {
         body: JSON.stringify({ rubrics: formattedRubrics })
       });
 
-      const resData = await response.json();
+      let resData;
+      try { resData = await response.json(); } catch { throw new Error('Server returned an invalid response.'); }
 
       if (!response.ok) {
         throw new Error(resData.error || 'Failed to submit rubric data.');

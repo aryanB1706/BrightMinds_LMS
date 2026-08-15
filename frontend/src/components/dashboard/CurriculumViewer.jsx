@@ -1,88 +1,26 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import toast, { Toaster } from 'react-hot-toast';
+import { GRADE_NUMBERS } from '../../constants/grades';
+
+const API = import.meta.env.VITE_API_URL;
 
 /**
  * CurriculumViewer component
- * Renders grade-based curriculum workbooks (Grades 4-9) with role-based access control.
- * 
+ * Renders grade-based curriculum workbooks (Grades 3-12) with role-based access control.
+ * Content is loaded from the backend content_library.
+ *
  * @param {Object} props
- * @param {Object} props.user - Logged-in user information (expects role and assignedGrade/assigned_grade)
+ * @param {Object} props.user - Logged-in user information
+ * @param {string} props.token - JWT token for authenticated API and file requests
  */
-function CurriculumViewer({ user }) {
+function CurriculumViewer({ user, token }) {
   const role = user?.role || 'teacher';
   const assignedGrade = user?.assignedGrade || user?.assigned_grade || 5;
 
-  // Selected grade in top selector (defaults to teacher's assigned grade, or 4 for admins)
   const [selectedGrade, setSelectedGrade] = useState(role === 'admin' ? 5 : assignedGrade);
   const [selectedWorkbook, setSelectedWorkbook] = useState(null);
-
-  // Initial Curriculum data containing required details (Grades 4 to 9)
-  const [workbooks, setWorkbooks] = useState([
-    {
-      id: 'w4-1',
-      grade: 4,
-      title: "Emotional Resilience Basics",
-      term: "Term 1",
-      moduleNumber: "Module 1",
-      description: "Learn to identify primary emotions and build basic stress coping strategies."
-    },
-    {
-      id: 'w4-2',
-      grade: 4,
-      title: "Active Collaboration & Empathy",
-      term: "Term 1",
-      moduleNumber: "Module 2",
-      description: "Practical exercises to foster teamwork, cooperation, and empathetic communication."
-    },
-    {
-      id: 'w5-1',
-      grade: 5,
-      title: "Conflict Resolution & Safety",
-      term: "Term 1",
-      moduleNumber: "Module 1",
-      description: "Comprehensive lessons on peer conflict resolution, respectful dialogue, and communication safety."
-    },
-    {
-      id: 'w5-2',
-      grade: 5,
-      title: "Identity & Teamwork Dynamics",
-      term: "Term 1",
-      moduleNumber: "Module 2",
-      description: "Explores personal boundaries, self-respect, and navigating team-based tasks."
-    },
-    {
-      id: 'w6-1',
-      grade: 6,
-      title: "Adaptive Problem Solving",
-      term: "Term 1",
-      moduleNumber: "Module 1",
-      description: "Developing logical analysis and negotiation skills for resolving group disputes."
-    },
-    {
-      id: 'w7-1',
-      grade: 7,
-      title: "Media Literacy & Cyber Safety",
-      term: "Term 1",
-      moduleNumber: "Module 1",
-      description: "Navigating digital information safely and recognizing online misinformation."
-    },
-    {
-      id: 'w8-1',
-      grade: 8,
-      title: "Self-Regulation & Mindfulness",
-      term: "Term 1",
-      moduleNumber: "Module 1",
-      description: "Advanced techniques for managing academic stress and peer-pressure coping mechanisms."
-    },
-    {
-      id: 'w9-1',
-      grade: 9,
-      title: "Leadership & Civic Action",
-      term: "Term 1",
-      moduleNumber: "Module 1",
-      description: "Empowering educators and students to drive collaborative community change projects."
-    }
-  ]);
+  const [workbooks, setWorkbooks] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   // Admin upload form state
   const [uploadTitle, setUploadTitle] = useState('');
@@ -91,59 +29,106 @@ function CurriculumViewer({ user }) {
   const [uploadDescription, setUploadDescription] = useState('');
   const [uploadGrade, setUploadGrade] = useState('5');
   const [uploadFile, setUploadFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
 
-  // Handle Admin uploads
-  const handleUploadWorkbook = (e) => {
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`${API}/api/content?grade=${selectedGrade}`, {
+          headers: { 'Authorization': `Bearer ${token}` },
+        });
+        setWorkbooks(res.ok ? await res.json() : []);
+      } catch {
+        setWorkbooks([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, [token, selectedGrade]);
+
+  const handleUploadWorkbook = async (e) => {
     e.preventDefault();
     if (!uploadTitle.trim() || !uploadTerm.trim() || !uploadModule.trim() || !uploadDescription.trim()) {
-      toast.error("Please fill out all workbook details.");
+      toast.error('Please fill out all workbook details.');
       return;
     }
     if (!uploadFile) {
-      toast.error("Please select a PDF file to upload.");
+      toast.error('Please select a PDF file to upload.');
       return;
     }
 
-    const newWorkbook = {
-      id: `w-custom-${Date.now()}`,
-      grade: parseInt(uploadGrade, 10),
-      title: uploadTitle.trim(),
-      term: uploadTerm.trim(),
-      moduleNumber: uploadModule.trim(),
-      description: uploadDescription.trim()
-    };
+    setUploading(true);
+    try {
+      const reader = new FileReader();
+      const base64 = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = reject;
+        reader.readAsDataURL(uploadFile);
+      });
 
-    setWorkbooks(prev => [...prev, newWorkbook]);
-    toast.success(`Workbook "${uploadTitle}" uploaded & saved successfully to Grade ${uploadGrade}!`, {
-      icon: '📚'
-    });
-
-    // Reset Form
-    setUploadTitle('');
-    setUploadDescription('');
-    setUploadFile(null);
-    // Reset file input element visually
-    const fileInput = document.getElementById('workbook-file-input');
-    if (fileInput) fileInput.value = '';
-  };
-
-  const handleOpenWorkbook = (workbook) => {
-    // Admins have bypass access; Teachers must match their assigned grade
-    if (role === 'admin' || workbook.grade === assignedGrade) {
-      setSelectedWorkbook(workbook);
-    } else {
-      toast.error("Access Restricted: Out of Assigned Grade.");
+      const res = await fetch(`${API}/api/content`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({
+          grade: uploadGrade,
+          title: uploadTitle.trim(),
+          term: uploadTerm.trim(),
+          module_number: uploadModule.trim(),
+          description: uploadDescription.trim(),
+          fileBase64: base64,
+          fileName: uploadFile.name,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to upload workbook.');
+      const saved = await res.json();
+      setWorkbooks((prev) => [saved, ...prev]);
+      toast.success(`Workbook "${saved.title}" uploaded & saved successfully to Grade ${saved.grade}!`, { icon: '📚' });
+      setUploadTitle('');
+      setUploadDescription('');
+      setUploadFile(null);
+      const fileInput = document.getElementById('workbook-file-input');
+      if (fileInput) fileInput.value = '';
+    } catch (err) {
+      toast.error(err.message || 'Failed to upload workbook.');
+    } finally {
+      setUploading(false);
     }
   };
 
-  // Filter workbooks by the selected grade in the top bar
-  const filteredWorkbooks = workbooks.filter(wb => wb.grade === selectedGrade);
+  const handleDeleteWorkbook = async (id) => {
+    if (!window.confirm('Delete this workbook?')) return;
+    try {
+      const res = await fetch(`${API}/api/content/${id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to delete.');
+      setWorkbooks((prev) => prev.filter((w) => w.id !== id));
+      toast.success('Workbook deleted.', { duration: 3000 });
+    } catch {
+      toast.error('Could not delete workbook.', { duration: 3000 });
+    }
+  };
+
+  const handleOpenWorkbook = (workbook) => {
+    if (role === 'admin' || workbook.grade === assignedGrade) {
+      setSelectedWorkbook(workbook);
+    } else {
+      toast.error('Access Restricted: Out of Assigned Grade.');
+    }
+  };
+
+  // Secure PDF URL with auth token for embedding
+  const workbookPdfUrl = selectedWorkbook?.pdf_url
+    ? `${API}${selectedWorkbook.pdf_url}?token=${encodeURIComponent(token)}`
+    : null;
 
   // 1. READING MODE VIEW
   if (selectedWorkbook) {
     return (
       <div className="space-y-6 animate-in fade-in duration-300">
-        {/* Navigation & Control Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-[#F5F5F5] p-4 rounded-2xl border border-gray-200/50 gap-4 shadow-sm">
           <div className="flex items-center space-x-3">
             <button
@@ -161,7 +146,7 @@ function CurriculumViewer({ user }) {
                 {selectedWorkbook.title}
               </h3>
               <p className="text-[10px] text-gray-500 font-semibold uppercase tracking-wider">
-                {selectedWorkbook.term} • {selectedWorkbook.moduleNumber} • Grade {selectedWorkbook.grade} Curriculum
+                {selectedWorkbook.term || 'Term 1'} • {selectedWorkbook.module_number || 'Module 1'} • Grade {selectedWorkbook.grade} Curriculum
               </p>
             </div>
           </div>
@@ -176,21 +161,28 @@ function CurriculumViewer({ user }) {
           </div>
         </div>
 
-        {/* Central PDF Container */}
         <div className="w-full bg-[#1B3A6B] p-2 md:p-4 rounded-3xl border-2 border-brand-navy shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-brand-teal via-brand-gold to-brand-teal"></div>
           <div className="w-full min-h-[80vh] h-[80vh] bg-white rounded-2xl overflow-hidden relative">
-            <object
-              data="/dummy-workbook.pdf#toolbar=0"
-              type="application/pdf"
-              className="w-full h-full min-h-[80vh]"
-            >
-              <iframe
-                src="/dummy-workbook.pdf#toolbar=0"
+            {workbookPdfUrl ? (
+              <object
+                data={`${workbookPdfUrl}#toolbar=0`}
+                type="application/pdf"
                 className="w-full h-full min-h-[80vh]"
-                title="Curriculum Workbook Viewer"
-              />
-            </object>
+              >
+                <iframe
+                  src={`${workbookPdfUrl}#toolbar=0`}
+                  className="w-full h-full min-h-[80vh]"
+                  title="Curriculum Workbook Viewer"
+                />
+              </object>
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-center px-6">
+                <div className="text-4xl">📄</div>
+                <p className="text-sm text-gray-500 font-semibold">No PDF attached to this workbook.</p>
+                <p className="text-xs text-gray-400">The admin uploaded this entry without a workbook file.</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -198,14 +190,12 @@ function CurriculumViewer({ user }) {
   }
 
   // 2. DISCOVERY & MANAGEMENT VIEW
-  // Determine if selected grade is authorized for the active teacher user
   const isAuthorized = role === 'admin' || selectedGrade === assignedGrade;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-200">
-      <Toaster position="top-right" />
+      <Toaster position="top-right" toastOptions={{ style: { fontSize: '13px', fontWeight: 600 } }} />
 
-      {/* Top Bar Layout with Header and Global Grade Selector */}
       <div className="border-b border-gray-100 pb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h3 className="font-heading font-extrabold text-sm md:text-base text-[#1A7A6E] tracking-wider uppercase">
@@ -216,13 +206,12 @@ function CurriculumViewer({ user }) {
           </p>
         </div>
 
-        {/* Global Grade Selector */}
         <div className="flex items-center gap-3 self-center">
           <label className="text-xs font-bold text-brand-navy whitespace-nowrap">
             Select Grade:
           </label>
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
-            {[4, 5, 6, 7, 8, 9].map((gr) => (
+            {GRADE_NUMBERS.map((gr) => (
               <button
                 key={gr}
                 onClick={() => setSelectedGrade(gr)}
@@ -239,7 +228,6 @@ function CurriculumViewer({ user }) {
         </div>
       </div>
 
-      {/* ADMIN CONTROLS PANEL (Upload Workbook) */}
       {role === 'admin' && (
         <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm space-y-6">
           <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
@@ -255,8 +243,6 @@ function CurriculumViewer({ user }) {
           </div>
 
           <form onSubmit={handleUploadWorkbook} className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            
-            {/* Title (Span 6) */}
             <div className="md:col-span-6 space-y-1.5">
               <label className="text-xs font-bold text-brand-navy">Workbook Title</label>
               <input
@@ -268,7 +254,6 @@ function CurriculumViewer({ user }) {
               />
             </div>
 
-            {/* Term (Span 3) */}
             <div className="md:col-span-3 space-y-1.5">
               <label className="text-xs font-bold text-brand-navy">Term</label>
               <select
@@ -282,7 +267,6 @@ function CurriculumViewer({ user }) {
               </select>
             </div>
 
-            {/* Module Number (Span 3) */}
             <div className="md:col-span-3 space-y-1.5">
               <label className="text-xs font-bold text-brand-navy">Module Number</label>
               <select
@@ -297,7 +281,6 @@ function CurriculumViewer({ user }) {
               </select>
             </div>
 
-            {/* Description (Span 6) */}
             <div className="md:col-span-6 space-y-1.5">
               <label className="text-xs font-bold text-brand-navy">Brief Description</label>
               <textarea
@@ -309,7 +292,6 @@ function CurriculumViewer({ user }) {
               />
             </div>
 
-            {/* Grade Target (Span 3) */}
             <div className="md:col-span-3 space-y-1.5">
               <label className="text-xs font-bold text-brand-navy">Target Grade</label>
               <select
@@ -317,13 +299,12 @@ function CurriculumViewer({ user }) {
                 onChange={(e) => setUploadGrade(e.target.value)}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs text-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-teal shadow-sm cursor-pointer"
               >
-                {[4, 5, 6, 7, 8, 9].map(g => (
+                {GRADE_NUMBERS.map(g => (
                   <option key={g} value={g}>Grade {g}</option>
                 ))}
               </select>
             </div>
 
-            {/* File Input (Span 3) */}
             <div className="md:col-span-3 space-y-1.5">
               <label className="text-xs font-bold text-brand-navy font-heading">Workbook File (PDF)</label>
               <input
@@ -335,35 +316,31 @@ function CurriculumViewer({ user }) {
               />
             </div>
 
-            {/* Form Submit Button (Span 12) */}
             <div className="md:col-span-12 flex justify-end">
               <button
                 type="submit"
-                className="bg-[#1A7A6E] hover:bg-brand-navy text-white font-extrabold text-xs px-6 py-3 rounded-xl transition-all duration-200 shadow-md hover:shadow-lg cursor-pointer transform hover:-translate-y-0.5"
+                disabled={uploading}
+                className="bg-[#1A7A6E] hover:bg-brand-navy text-white font-extrabold text-xs px-6 py-3 rounded-xl transition-all duration-200 shadow-md hover:shadow-lg cursor-pointer disabled:opacity-50"
               >
-                Upload & Save Workbook
+                {uploading ? 'Uploading...' : 'Upload & Save Workbook'}
               </button>
             </div>
-
           </form>
         </div>
       )}
 
-      {/* GRIDS & CARDS DISPLAY */}
       <div className="space-y-4">
-        
-        {/* Helper Banner for Teachers */}
         {role === 'teacher' && (
           <div className={`p-4 rounded-2xl border flex items-center justify-between text-xs font-semibold ${
-            isAuthorized 
+            isAuthorized
               ? 'bg-teal-50 border-teal-200 text-teal-800'
               : 'bg-amber-50 border-amber-200 text-amber-800'
           }`}>
             <div className="flex items-center space-x-2">
               <span className="w-2 h-2 rounded-full bg-current animate-pulse"></span>
               <span>
-                {isAuthorized 
-                  ? `Authorized Access: Viewing Grade ${selectedGrade} workbooks for your classroom.` 
+                {isAuthorized
+                  ? `Authorized Access: Viewing Grade ${selectedGrade} workbooks for your classroom.`
                   : `Locked Content: You are assigned to Grade ${assignedGrade}. Viewing Grade ${selectedGrade} content is restricted.`
                 }
               </span>
@@ -374,16 +351,22 @@ function CurriculumViewer({ user }) {
           </div>
         )}
 
-        {/* Workbook Cards Grid */}
-        {filteredWorkbooks.length === 0 ? (
+        {loading ? (
+          <div className="flex justify-center py-16"><div className="w-10 h-10 border-4 border-brand-teal border-t-transparent rounded-full animate-spin"></div></div>
+        ) : workbooks.length === 0 ? (
           <div className="bg-slate-50 border border-slate-200/60 rounded-3xl p-12 text-center shadow-inner">
             <p className="text-sm font-semibold text-slate-500">
               No workbooks found for Grade {selectedGrade} at this time.
             </p>
+            {role === 'admin' && (
+              <p className="text-xs text-gray-400 mt-2">
+                Upload a Grade {selectedGrade} workbook from the panel above to see it here.
+              </p>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredWorkbooks.map((workbook) => (
+            {workbooks.map((workbook) => (
               <div
                 key={workbook.id}
                 className={`bg-white rounded-3xl p-6 border flex flex-col justify-between transition-all duration-300 relative group shadow-sm ${
@@ -393,58 +376,64 @@ function CurriculumViewer({ user }) {
                 }`}
               >
                 <div className="space-y-4">
-                  {/* Card Badge Header */}
                   <div className="flex items-center justify-between">
                     <span className={`text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
                       isAuthorized
                         ? 'bg-teal-50 text-brand-teal border-teal-100'
                         : 'bg-gray-200 text-gray-500 border-gray-300'
                     }`}>
-                      {workbook.term} • {workbook.moduleNumber}
+                      {workbook.term || 'Term 1'} • {workbook.module_number || 'Module 1'}
                     </span>
                     <span className="text-[9px] font-bold text-slate-400">
                       G{workbook.grade}
                     </span>
                   </div>
 
-                  {/* Title */}
                   <h4 className="font-heading font-extrabold text-lg text-brand-navy leading-snug">
                     {workbook.title}
                   </h4>
 
-                  {/* Description */}
                   <p className="text-xs text-gray-500 leading-relaxed font-medium">
                     {workbook.description}
                   </p>
                 </div>
 
-                {/* Footer and Action button */}
-                <div className="mt-6 border-t border-slate-100 pt-4 flex items-center justify-between">
+                <div className={`mt-6 border-t border-slate-100 pt-4 flex items-center justify-between ${role === 'admin' ? '' : ''}`}>
                   <span className="text-[9px] font-semibold text-slate-400">
-                    Format: Interactive PDF
+                    {workbook.pdf_url ? 'Format: Interactive PDF' : 'Format: No file attached'}
                   </span>
 
-                  {isAuthorized ? (
-                    <button
-                      onClick={() => handleOpenWorkbook(workbook)}
-                      className="bg-[#1A7A6E] hover:bg-[#1B3A6B] text-white font-extrabold text-xs px-4.5 py-2.5 rounded-xl transition-all duration-300 shadow-md hover:shadow-lg cursor-pointer transform hover:-translate-y-0.5"
-                    >
-                      Open PDF
-                    </button>
-                  ) : (
-                    <span className="bg-gray-300 text-gray-500 border border-gray-300/40 font-extrabold text-[10px] px-3.5 py-2 rounded-lg flex items-center gap-1 cursor-not-allowed select-none">
-                      🔒 Locked - Out of Assigned Grade
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {role === 'admin' && (
+                      <button
+                        onClick={() => handleDeleteWorkbook(workbook.id)}
+                        className="text-gray-400 hover:text-red-500 transition-colors cursor-pointer p-1.5"
+                        title="Delete workbook"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    )}
+                    {isAuthorized ? (
+                      <button
+                        onClick={() => handleOpenWorkbook(workbook)}
+                        className="bg-[#1A7A6E] hover:bg-[#1B3A6B] text-white font-extrabold text-xs px-4.5 py-2.5 rounded-xl transition-all duration-300 shadow-md hover:shadow-lg cursor-pointer transform hover:-translate-y-0.5"
+                      >
+                        Open PDF
+                      </button>
+                    ) : (
+                      <span className="bg-gray-300 text-gray-500 border border-gray-300/40 font-extrabold text-[10px] px-3.5 py-2 rounded-lg flex items-center gap-1 cursor-not-allowed select-none">
+                        🔒 Locked - Out of Assigned Grade
+                      </span>
+                    )}
+                  </div>
                 </div>
-
               </div>
             ))}
           </div>
         )}
-
       </div>
-
     </div>
   );
 }

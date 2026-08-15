@@ -5,6 +5,10 @@ import TeacherDashboardContent from './TeacherDashboardContent';
 import CurriculumViewer from './CurriculumViewer';
 import AssessmentRubric from './AssessmentEngine';
 import SurveyModule from './SurveyModule';
+import TwentyFirstCenturyEducation from './TwentyFirstCenturyEducation';
+import ResourcesPage from './ResourcesPage';
+import ImportantLinks from './ImportantLinks';
+import ReachOut from './ReachOut';
 
 function Dashboard({ token, user, onLogout, onChangePassword }) {
   // Main Navigation Tabs
@@ -41,7 +45,7 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
   const currentUser = {
     firstName: user?.firstName || defaultUser.firstName,
     lastName: user?.lastName || defaultUser.lastName,
-    school: user?.school || defaultUser.school,
+    school: user?.schoolName || user?.school || defaultUser.school,
     role: user?.role || defaultUser.role,
     assignedGrade: user?.assignedGrade || user?.assigned_grade || 5,
   };
@@ -311,21 +315,29 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
         </div>
 
         {/* Dynamic Tab View Splitter */}
-        {activeTab === 'Home' || activeTab === '21stC Education' ? (
+        {activeTab === 'Home' ? (
           /* Role-Based View Splitter Engine */
           currentUser.role === 'admin' ? (
-            <AdminDashboardContent user={currentUser} />
+            <AdminDashboardContent user={currentUser} token={token} onNavigate={setActiveTab} />
           ) : (
-            <TeacherDashboardContent user={currentUser} />
+            <TeacherDashboardContent user={currentUser} token={token} onNavigate={setActiveTab} />
           )
+        ) : activeTab === '21stC Education' ? (
+          <TwentyFirstCenturyEducation />
         ) : activeTab === 'User Management' ? (
           <AdminControlPanel currentUser={currentUser} token={token} />
         ) : activeTab === 'Contents' ? (
-          <CurriculumViewer user={currentUser} />
+          <CurriculumViewer user={currentUser} token={token} />
         ) : activeTab === 'Assessment Rubric' ? (
           <AssessmentRubric user={currentUser} token={token} />
+        ) : activeTab === 'Resources' ? (
+          <ResourcesPage user={currentUser} token={token} />
         ) : activeTab === 'Survey' ? (
           <SurveyModule user={currentUser} token={token} />
+        ) : activeTab === 'Important Links' ? (
+          <ImportantLinks user={currentUser} token={token} />
+        ) : activeTab === 'Reach Out' ? (
+          <ReachOut user={currentUser} token={token} />
         ) : (
           /* Sub-tab view placeholder */
           <div className="bg-brand-grey border border-gray-200/60 rounded-3xl p-12 text-center shadow-inner animate-in fade-in zoom-in-95 duration-200">

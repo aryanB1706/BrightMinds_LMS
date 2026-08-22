@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { logFromReq } = require('../services/activityService');
 
 // Important links: curated external resources
 const getLinks = async (req, res) => {
@@ -48,7 +49,16 @@ const createLink = async (req, res) => {
        RETURNING *`,
       [title.trim(), url.trim(), category || 'General', gradeTag || null, skillTag || null, req.user.id]
     );
-    return res.status(201).json(result.rows[0]);
+    const created = result.rows[0];
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'link',
+      entityId: created.id,
+      entityName: created.title,
+      description: `Important link "${created.title}" was added`,
+      metadata: { category: created.category, url: created.url },
+    });
+    return res.status(201).json(created);
   } catch (err) {
     console.error('createLink error:', err.message);
     return res.status(500).json({ error: 'Failed to add link.' });
@@ -72,7 +82,16 @@ const updateLink = async (req, res) => {
       [title || null, url || null, category || null, gradeTag || null, skillTag || null, isActive ?? null, id]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Link not found.' });
-    return res.status(200).json(result.rows[0]);
+    const updated = result.rows[0];
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'link',
+      entityId: id,
+      entityName: updated.title,
+      description: `Important link "${updated.title}" was updated`,
+      metadata: { category: updated.category },
+    });
+    return res.status(200).json(updated);
   } catch (err) {
     console.error('updateLink error:', err.message);
     return res.status(500).json({ error: 'Failed to update link.' });
@@ -82,8 +101,19 @@ const updateLink = async (req, res) => {
 const deleteLink = async (req, res) => {
   const { id } = req.params;
   try {
+    const delInfo = await db.query('SELECT title FROM important_links WHERE id = $1', [id]);
     const result = await db.query('DELETE FROM important_links WHERE id = $1 RETURNING id', [id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Link not found.' });
+    if (delInfo.rows[0]) {
+      logFromReq(req, {
+        action: 'deleted',
+        entityType: 'link',
+        entityId: id,
+        entityName: delInfo.rows[0].title,
+        description: `Important link "${delInfo.rows[0].title}" was deleted`,
+        metadata: {},
+      });
+    }
     return res.status(200).json({ message: 'Link deleted.' });
   } catch (err) {
     console.error('deleteLink error:', err.message);

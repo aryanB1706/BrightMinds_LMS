@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { logFromReq } = require('../services/activityService');
 
 // Reach Out: query submission + admin management
 const submitQuery = async (req, res) => {
@@ -27,7 +28,17 @@ const submitQuery = async (req, res) => {
     console.log(`School: ${info.school_name || 'Unknown'} | Subject: ${subject.trim()}`);
     console.log(`Message: ${message.trim()}\n`);
 
-    return res.status(201).json({ success: true, message: 'Your query has been submitted. We will get back to you.', query: result.rows[0] });
+    const created = result.rows[0];
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'query',
+      entityId: created.id,
+      entityName: created.subject,
+      description: `New query "${created.subject}" was submitted by ${info.first_name || ''} ${info.last_name || ''}`.trim(),
+      metadata: { subject: created.subject, school: info.school_name },
+    });
+
+    return res.status(201).json({ success: true, message: 'Your query has been submitted. We will get back to you.', query: created });
   } catch (err) {
     console.error('submitQuery error:', err.message);
     return res.status(500).json({ error: 'Failed to submit your query.' });
@@ -73,7 +84,16 @@ const updateQueryStatus = async (req, res) => {
       [status, id]
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Query not found.' });
-    return res.status(200).json(result.rows[0]);
+    const updated = result.rows[0];
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'query',
+      entityId: id,
+      entityName: updated.subject,
+      description: `Query "${updated.subject}" status changed to ${status}`,
+      metadata: { status },
+    });
+    return res.status(200).json(updated);
   } catch (err) {
     console.error('updateQueryStatus error:', err.message);
     return res.status(500).json({ error: 'Failed to update query.' });

@@ -328,6 +328,25 @@ const initDb = async () => {
       updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
       updated_at TIMESTAMP DEFAULT NOW()
     );
+
+    -- Activity logs — central audit trail for Admin Activity Panel
+    CREATE TABLE IF NOT EXISTS activity_logs (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      actor_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      actor_name VARCHAR(255),
+      actor_role VARCHAR(50),
+      action VARCHAR(50) NOT NULL,
+      entity_type VARCHAR(50) NOT NULL,
+      entity_id VARCHAR(100),
+      entity_name VARCHAR(255),
+      description TEXT NOT NULL,
+      metadata JSONB DEFAULT '{}'::jsonb,
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_activity_created_at ON activity_logs(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_activity_entity_type ON activity_logs(entity_type);
+    CREATE INDEX IF NOT EXISTS idx_activity_action ON activity_logs(action);
+    CREATE INDEX IF NOT EXISTS idx_activity_actor ON activity_logs(actor_id);
   `;
 
   try {

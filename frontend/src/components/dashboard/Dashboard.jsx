@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import AdminControlPanel from '../admin/AdminControlPanel';
 import AdminDashboardContent from './AdminDashboardContent';
+import ActivityPanel from '../admin/ActivityPanel';
 import TeacherDashboardContent from './TeacherDashboardContent';
 import CurriculumViewer from './CurriculumViewer';
 import AssessmentRubric from './AssessmentEngine';
@@ -20,7 +21,7 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
     'Survey',
     'Important Links',
     'Reach Out',
-    ...(user?.role === 'admin' ? ['User Management'] : [])
+    ...(user?.role === 'admin' ? ['User Management', 'Activity Log'] : [])
   ];
 
   // activeTab tracks which menu item is active. 'Home' is the default view.
@@ -45,18 +46,70 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
   const currentUser = {
     firstName: user?.firstName || defaultUser.firstName,
     lastName: user?.lastName || defaultUser.lastName,
-    school: user?.schoolName || user?.school || defaultUser.school,
+    // Admin is global — do not tie to a single school
+    school: user?.role === 'admin'
+      ? 'Ascendia Global Network'
+      : (user?.schoolName || user?.school || defaultUser.school),
     role: user?.role || defaultUser.role,
     assignedGrade: user?.assignedGrade || user?.assigned_grade || 5,
   };
 
   const roleLabel = currentUser.role.charAt(0).toUpperCase() + currentUser.role.slice(1);
 
-  // Mock Notifications Data
-  const notifications = [
+  const [notifications, setNotifications] = useState([
     { id: 1, text: 'New Content added for Grade 4', type: 'content', time: '10m ago' },
     { id: 2, text: 'Assessment due reminder', type: 'assessment', time: '2h ago' },
-  ];
+  ]);
+
+  function timeAgo(dateStr) {
+    const d = new Date(dateStr);
+    const diff = Date.now() - d.getTime();
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    const days = Math.floor(h / 24);
+    return `${days}d ago`;
+  }
+
+  useEffect(() => {
+    if (currentUser.role !== 'admin' || !token) return;
+    const apiUrl = import.meta.env.VITE_API_URL;
+    fetch(`${apiUrl}/api/admin/activity/recent?limit=6`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setNotifications(
+            data.slice(0, 5).map((a) => ({
+              id: a.id,
+              text: a.description,
+              type: a.entity_type === 'content' || a.entity_type === 'resource' ? 'content' : 'assessment',
+              time: timeAgo(a.created_at),
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+    const id = setInterval(() => {
+      fetch(`${apiUrl}/api/admin/activity/recent?limit=6`, { headers: { Authorization: `Bearer ${token}` } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setNotifications(
+              data.slice(0, 5).map((a) => ({
+                id: a.id,
+                text: a.description,
+                type: a.entity_type === 'content' || a.entity_type === 'resource' ? 'content' : 'assessment',
+                time: timeAgo(a.created_at),
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+    }, 30000);
+    return () => clearInterval(id);
+  }, [token, currentUser.role]);
 
   // Dropdown dismissal on outside click
   useEffect(() => {
@@ -115,6 +168,12 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
         return (
           <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+        );
+      case 'Activity Log':
+        return (
+          <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         );
       default:
@@ -181,7 +240,7 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
               </svg>
               {/* Bell Badge */}
               <span className="absolute top-1.5 right-1.5 w-5 h-5 bg-[#C8962E] text-white text-[10px] font-extrabold rounded-full flex items-center justify-center ring-2 ring-[#1B3A6B]">
-                2
+                {notifications.length}
               </span>
             </button>
 
@@ -190,11 +249,11 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
               <div className="absolute right-0 mt-3 w-80 bg-white rounded-2xl border border-gray-200 shadow-2xl py-3 text-gray-800 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
                 <div className="px-4 pb-2 border-b border-gray-100 flex justify-between items-center">
                   <span className="font-heading font-extrabold text-sm text-brand-navy">Recent Notifications</span>
-                  <span className="text-[10px] bg-brand-gold/10 text-brand-gold font-bold px-2 py-0.5 rounded-full">New Alerts</span>
+                  <span className="text-[10px] bg-brand-gold/10 text-brand-gold font-bold px-2 py-0.5 rounded-full">{notifications.length} alerts</span>
                 </div>
-                <div className="divide-y divide-gray-50 max-h-60 overflow-y-auto">
+                <div className="divide-y divide-gray-50 max-h-72 overflow-y-auto">
                   {notifications.map((n) => (
-                    <div key={n.id} className="p-4 hover:bg-brand-grey transition-colors flex items-start space-x-3">
+                    <div key={n.id} className="p-4 hover:bg-brand-grey transition-colors flex items-start space-x-3 cursor-pointer" onClick={() => { setShowNotifications(false); if (currentUser.role === 'admin') setActiveTab('Activity Log'); }}>
                       <div className={`p-2 rounded-xl mt-0.5 ${n.type === 'content' ? 'bg-teal-50 text-brand-teal' : 'bg-amber-50 text-brand-gold'}`}>
                         {n.type === 'content' ? (
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -207,11 +266,16 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
                         )}
                       </div>
                       <div className="flex-1">
-                        <p className="text-xs font-semibold text-gray-700">{n.text}</p>
+                        <p className="text-xs font-semibold text-gray-700 line-clamp-2">{n.text}</p>
                         <span className="text-[10px] text-gray-400 font-medium block mt-0.5">{n.time}</span>
                       </div>
                     </div>
                   ))}
+                  {currentUser.role === 'admin' && (
+                    <button onClick={() => { setShowNotifications(false); setActiveTab('Activity Log'); }} className="w-full text-center py-2.5 text-xs font-bold text-brand-teal hover:text-brand-navy hover:bg-slate-50 border-t border-gray-100">
+                      Open Activity Panel →
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -284,7 +348,8 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
       {/* 2. Main Content Area */}
       <main className="flex-grow bg-white w-full max-w-7xl mx-auto px-6 py-8 md:py-12 pb-32 md:pb-12">
         
-        {/* Personalized Welcome Banner */}
+        {/* Personalized Welcome Banner — only on Home */}
+        {activeTab === 'Home' && (
         <div className="relative rounded-3xl overflow-hidden mb-8 bg-gradient-to-r from-brand-navy via-slate-900 to-brand-teal p-6 md:p-8 shadow-md border-b-4 border-[#1A7A6E]">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-brand-gold/15 via-transparent to-transparent opacity-65"></div>
           <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -302,7 +367,9 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
                 className="!text-slate-200 text-xs md:text-sm font-medium mt-1"
                 style={{ color: '#cbd5e1' }}
               >
-                • {currentUser.school}
+                {currentUser.role === 'admin'
+                  ? '• Administrator Access • All Schools'
+                  : `• ${currentUser.school}`}
               </p>
             </div>
             <div className="flex items-center space-x-2 self-start md:self-center">
@@ -313,6 +380,7 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
             </div>
           </div>
         </div>
+        )}
 
         {/* Dynamic Tab View Splitter */}
         {activeTab === 'Home' ? (
@@ -326,6 +394,8 @@ function Dashboard({ token, user, onLogout, onChangePassword }) {
           <TwentyFirstCenturyEducation />
         ) : activeTab === 'User Management' ? (
           <AdminControlPanel currentUser={currentUser} token={token} />
+        ) : activeTab === 'Activity Log' ? (
+          <ActivityPanel token={token} />
         ) : activeTab === 'Contents' ? (
           <CurriculumViewer user={currentUser} token={token} />
         ) : activeTab === 'Assessment Rubric' ? (

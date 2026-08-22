@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { logFromReq } = require('../services/activityService');
 
 // App settings (survey configuration, etc.)
 const getSetting = async (key) => {
@@ -31,6 +32,14 @@ const updateSurveyConfig = async (req, res) => {
   const { googleFormUrl } = req.body;
   try {
     const value = await setSetting('survey_google_form_url', googleFormUrl || '', req.user.id);
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'settings',
+      entityId: 'survey_google_form_url',
+      entityName: 'Survey Google Form URL',
+      description: `Survey configuration was updated`,
+      metadata: { googleFormUrl: value },
+    });
     return res.status(200).json({ googleFormUrl: value });
   } catch (err) {
     console.error('updateSurveyConfig error:', err.message);

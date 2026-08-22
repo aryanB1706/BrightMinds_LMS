@@ -5,12 +5,17 @@ const API = import.meta.env.VITE_API_URL;
 function AdminDashboardContent({ token, onNavigate }) {
   const [stats, setStats] = useState(null);
   const [inspectingGrade, setInspectingGrade] = useState(null);
+  const [recentActivities, setRecentActivities] = useState([]);
 
   useEffect(() => {
     fetch(`${API}/api/dashboard/stats`, { headers: { 'Authorization': `Bearer ${token}` } })
       .then((res) => (res.ok ? res.json() : null))
       .then(setStats)
       .catch(() => setStats(null));
+    fetch(`${API}/api/admin/activity/recent?limit=6`, { headers: { 'Authorization': `Bearer ${token}` } })
+      .then((res) => (res.ok ? res.json() : []))
+      .then(setRecentActivities)
+      .catch(() => setRecentActivities([]));
   }, [token]);
 
   const students = stats?.students ?? 0;
@@ -129,6 +134,47 @@ function AdminDashboardContent({ token, onNavigate }) {
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Recent Activity Feed (Admin) */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h4 className="font-heading font-extrabold text-lg text-brand-navy border-l-4 border-[#C8962E] pl-3">
+            Live Activity Feed
+          </h4>
+          <button
+            onClick={() => onNavigate('Activity Log')}
+            className="text-xs font-bold text-brand-teal hover:text-brand-navy flex items-center gap-1 cursor-pointer"
+          >
+            View All <span>→</span>
+          </button>
+        </div>
+        {recentActivities.length === 0 ? (
+          <div className="bg-slate-50 border border-slate-200/60 rounded-3xl p-8 text-center">
+            <p className="text-xs font-semibold text-slate-400">No recent activity yet. Actions will appear here as they happen.</p>
+          </div>
+        ) : (
+          <div className="bg-white rounded-3xl border border-gray-200/60 shadow-sm divide-y divide-slate-100 overflow-hidden">
+            {recentActivities.map((a) => (
+              <div key={a.id} className="p-4 flex gap-3 hover:bg-slate-50/60 transition-colors">
+                <div className="w-8 h-8 rounded-xl bg-teal-50 text-brand-teal border border-teal-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-semibold text-gray-800 leading-snug line-clamp-2">{a.description}</p>
+                  <p className="text-[10px] text-gray-400 mt-1">
+                    {a.actor_name} • {new Date(a.created_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                </div>
+                <span className="hidden sm:inline-flex shrink-0 h-fit px-2 py-0.5 rounded-full text-[10px] font-bold border capitalize bg-slate-50 text-slate-600 border-slate-200">
+                  {a.entity_type}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>

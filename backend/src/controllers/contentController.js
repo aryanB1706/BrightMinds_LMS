@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const db = require('../config/db');
+const { logFromReq } = require('../services/activityService');
 
 const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads', 'workbooks');
 
@@ -75,7 +76,17 @@ const createContent = async (req, res) => {
       ]
     );
 
-    return res.status(201).json(result.rows[0]);
+    const created = result.rows[0];
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'content',
+      entityId: created.id,
+      entityName: created.title,
+      description: `Workbook "${created.title}" for Grade ${created.grade} was uploaded` + (pdfUrl ? ' with PDF' : ''),
+      metadata: { grade: created.grade, term: created.term, module: created.module_number, fileName: storedFileName },
+    });
+
+    return res.status(201).json(created);
   } catch (err) {
     console.error('createContent error:', err.message);
     return res.status(500).json({ error: 'Failed to add workbook.' });
@@ -129,7 +140,16 @@ const updateContent = async (req, res) => {
         id
       ]
     );
-    return res.status(200).json(result.rows[0]);
+    const updated = result.rows[0];
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'content',
+      entityId: id,
+      entityName: updated.title,
+      description: `Workbook "${updated.title}" was updated` + (fileBase64 ? ' (PDF replaced)' : ''),
+      metadata: { grade: updated.grade, fileName: updated.file_name },
+    });
+    return res.status(200).json(updated);
   } catch (err) {
     console.error('updateContent error:', err.message);
     return res.status(500).json({ error: 'Failed to update workbook.' });
@@ -143,7 +163,16 @@ const deleteContent = async (req, res) => {
     if (existing.rows.length === 0) {
       return res.status(404).json({ error: 'Workbook not found.' });
     }
+    const delInfo = existing.rows[0];
     await db.query('DELETE FROM content_library WHERE id = $1', [id]);
+    logFromReq(req, {
+      action: 'deleted',
+      entityType: 'content',
+      entityId: id,
+      entityName: delInfo.title,
+      description: `Workbook "${delInfo.title}" (Grade ${delInfo.grade}) was deleted`,
+      metadata: { grade: delInfo.grade },
+    });
     return res.status(200).json({ message: 'Workbook deleted.' });
   } catch (err) {
     console.error('deleteContent error:', err.message);

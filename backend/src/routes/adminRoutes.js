@@ -18,9 +18,20 @@ const {
   deleteStudent
 } = require('../controllers/adminController');
 
+const {
+  getActivities,
+  getActivityStats,
+  getRecentActivity
+} = require('../controllers/activityController');
+
 // All routes here require valid login and admin privileges
 router.use(authMiddleware);
 router.use(isAdmin);
+
+// Activity / Audit logs (must be before param routes if any)
+router.get('/activity', getActivities);
+router.get('/activity/stats', getActivityStats);
+router.get('/activity/recent', getRecentActivity);
 
 // Teacher routes
 router.get('/teachers', getTeachers);

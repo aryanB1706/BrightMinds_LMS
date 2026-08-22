@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../config/db');
+const { logActivity } = require('../services/activityService');
 
 const RESET_TOKEN_TTL_HOURS = 24;
 const FALLBACK_SECRET = 'brightminds_super_secret_session_key_2026';
@@ -164,6 +165,19 @@ const login = async (req, res) => {
 
     const token = issueToken(user);
 
+    // Fire-and-forget activity log for successful login (no need to await blocking)
+    logActivity({
+      actorId: user.id,
+      actorName: `${user.first_name} ${user.last_name}`,
+      actorRole: user.role,
+      action: 'login',
+      entityType: 'auth',
+      entityId: user.id,
+      entityName: `${user.first_name} ${user.last_name}`,
+      description: `${user.first_name} ${user.last_name} (${user.role}) logged in`,
+      metadata: { email: user.email },
+    });
+
     return res.status(200).json({
       message: 'Login successful',
       token,
@@ -215,6 +229,20 @@ const changePassword = async (req, res) => {
     );
     const freshUser = user.rows[0];
     const token = freshUser ? issueToken(freshUser) : null;
+
+    if (freshUser) {
+      logActivity({
+        actorId: freshUser.id,
+        actorName: `${freshUser.first_name} ${freshUser.last_name}`,
+        actorRole: freshUser.role,
+        action: 'updated',
+        entityType: 'auth',
+        entityId: freshUser.id,
+        entityName: `${freshUser.first_name} ${freshUser.last_name}`,
+        description: `${freshUser.first_name} ${freshUser.last_name} changed their password`,
+        metadata: {},
+      });
+    }
 
     return res.status(200).json({ message: 'Password changed successfully.', token });
   } catch (error) {
@@ -279,6 +307,18 @@ const register = async (req, res) => {
       `Hello ${user.first_name},\n\nAn account has been created for you on BrightMinds LMS.\nClick the link below to set your own password, then log in with:\nusername: ${user.first_name.toLowerCase()}.${user.last_name.toLowerCase()}\nNote: the link is valid for 24 hours.`,
       link
     );
+
+    logActivity({
+      actorId: user.id,
+      actorName: `${user.first_name} ${user.last_name}`,
+      actorRole: 'teacher',
+      action: 'registered',
+      entityType: 'teacher',
+      entityId: user.id,
+      entityName: `${user.first_name} ${user.last_name}`,
+      description: `New teacher "${user.first_name} ${user.last_name}" registered via public form`,
+      metadata: { email: user.email, schoolId, designation },
+    });
 
     // Dev-only convenience: expose the working link so local testing works without an email client
     return res.status(201).json({
@@ -346,6 +386,22 @@ const resetPassword = async (req, res) => {
       [passwordHash, row.user_id]
     );
     await db.query(`UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1`, [row.token_id]);
+
+    // log password reset completion
+    const uInfo = await db.query('SELECT first_name, last_name, role FROM users WHERE id = $1', [row.user_id]);
+    if (uInfo.rows[0]) {
+      logActivity({
+        actorId: row.user_id,
+        actorName: `${uInfo.rows[0].first_name} ${uInfo.rows[0].last_name}`,
+        actorRole: uInfo.rows[0].role,
+        action: 'updated',
+        entityType: 'auth',
+        entityId: row.user_id,
+        entityName: `${uInfo.rows[0].first_name} ${uInfo.rows[0].last_name}`,
+        description: `${uInfo.rows[0].first_name} ${uInfo.rows[0].last_name} reset their password via email link`,
+        metadata: {},
+      });
+    }
 
     return res.status(200).json({ success: true, message: 'Password has been updated successfully. You can now log in.' });
   } catch (err) {

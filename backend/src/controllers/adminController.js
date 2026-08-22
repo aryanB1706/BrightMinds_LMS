@@ -1,5 +1,6 @@
 const bcrypt = require('bcrypt');
 const db = require('../config/db');
+const { logFromReq } = require('../services/activityService');
 
 /**
  * GET /api/admin/teachers
@@ -79,6 +80,15 @@ const createTeacher = async (req, res) => {
       username: `${createdUser.first_name.toLowerCase()}.${createdUser.last_name.toLowerCase()}`
     };
 
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'teacher',
+      entityId: createdUser.id,
+      entityName: `${createdUser.first_name} ${createdUser.last_name}`,
+      description: `Teacher "${createdUser.first_name} ${createdUser.last_name}" was added` + (parsedGrade ? ` for Grade ${parsedGrade}` : '') + (schoolUuid ? ` (school assigned)` : ''),
+      metadata: { email: createdUser.email, schoolId: schoolUuid, grade: parsedGrade },
+    });
+
     return res.status(201).json(userWithUsername);
   } catch (error) {
     console.error('Error in createTeacher:', error.message);
@@ -136,6 +146,15 @@ const updateTeacher = async (req, res) => {
       username: `${updatedUser.first_name.toLowerCase()}.${updatedUser.last_name.toLowerCase()}`
     };
 
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'teacher',
+      entityId: id,
+      entityName: `${updatedUser.first_name} ${updatedUser.last_name}`,
+      description: `Teacher "${updatedUser.first_name} ${updatedUser.last_name}" details were updated`,
+      metadata: { email: updatedUser.email, schoolId: updatedUser.school_id, grade: updatedUser.assigned_grade },
+    });
+
     return res.status(200).json(userWithUsername);
   } catch (error) {
     console.error('Error in updateTeacher:', error.message);
@@ -169,6 +188,15 @@ const toggleTeacherStatus = async (req, res) => {
       username: `${toggledUser.first_name.toLowerCase()}.${toggledUser.last_name.toLowerCase()}`
     };
 
+    logFromReq(req, {
+      action: toggledUser.is_active ? 'activated' : 'deactivated',
+      entityType: 'teacher',
+      entityId: id,
+      entityName: `${toggledUser.first_name} ${toggledUser.last_name}`,
+      description: `Teacher "${toggledUser.first_name} ${toggledUser.last_name}" was ${toggledUser.is_active ? 'activated' : 'deactivated'}`,
+      metadata: { isActive: toggledUser.is_active },
+    });
+
     return res.status(200).json(userWithUsername);
   } catch (error) {
     console.error('Error in toggleTeacherStatus:', error.message);
@@ -187,7 +215,18 @@ const deleteTeacher = async (req, res) => {
     if (check.rows.length === 0) {
       return res.status(404).json({ error: 'Teacher not found.' });
     }
+    const delInfo = await db.query('SELECT first_name, last_name, email FROM users WHERE id = $1', [id]);
     await db.query('DELETE FROM users WHERE id = $1', [id]);
+    if (delInfo.rows[0]) {
+      logFromReq(req, {
+        action: 'deleted',
+        entityType: 'teacher',
+        entityId: id,
+        entityName: `${delInfo.rows[0].first_name} ${delInfo.rows[0].last_name}`,
+        description: `Teacher "${delInfo.rows[0].first_name} ${delInfo.rows[0].last_name}" was removed from the system`,
+        metadata: { email: delInfo.rows[0].email },
+      });
+    }
     return res.status(200).json({ message: 'Teacher deleted successfully.' });
   } catch (error) {
     console.error('Error in deleteTeacher:', error.message);
@@ -226,7 +265,16 @@ const createSchool = async (req, res) => {
       RETURNING id, school_name, city, principal, created_at;
     `;
     const result = await db.query(query, [name.trim(), city?.trim() || null, principal?.trim() || null]);
-    return res.status(201).json(result.rows[0]);
+    const school = result.rows[0];
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'school',
+      entityId: school.id,
+      entityName: school.school_name,
+      description: `School "${school.school_name}" was added` + (school.city ? ` in ${school.city}` : ''),
+      metadata: { city: school.city, principal: school.principal },
+    });
+    return res.status(201).json(school);
   } catch (error) {
     console.error('Error in createSchool:', error.message);
     return res.status(500).json({ error: 'Internal server error creating school.' });
@@ -259,7 +307,16 @@ const updateSchool = async (req, res) => {
       principal?.trim() || null,
       id
     ]);
-    return res.status(200).json(result.rows[0]);
+    const updated = result.rows[0];
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'school',
+      entityId: id,
+      entityName: updated.school_name,
+      description: `School "${updated.school_name}" details were updated`,
+      metadata: { city: updated.city, principal: updated.principal },
+    });
+    return res.status(200).json(updated);
   } catch (error) {
     console.error('Error in updateSchool:', error.message);
     return res.status(500).json({ error: 'Internal server error updating school.' });
@@ -277,7 +334,18 @@ const deleteSchool = async (req, res) => {
     if (check.rows.length === 0) {
       return res.status(404).json({ error: 'School not found.' });
     }
+    const schoolInfo = await db.query('SELECT school_name, city FROM schools WHERE id = $1', [id]);
     await db.query('DELETE FROM schools WHERE id = $1', [id]);
+    if (schoolInfo.rows[0]) {
+      logFromReq(req, {
+        action: 'deleted',
+        entityType: 'school',
+        entityId: id,
+        entityName: schoolInfo.rows[0].school_name,
+        description: `School "${schoolInfo.rows[0].school_name}" was deleted`,
+        metadata: { city: schoolInfo.rows[0].city },
+      });
+    }
     return res.status(200).json({ message: 'School deleted successfully.' });
   } catch (error) {
     console.error('Error in deleteSchool:', error.message);
@@ -336,7 +404,16 @@ const createStudent = async (req, res) => {
       section?.trim() || null,
       schoolId || null
     ]);
-    return res.status(201).json(result.rows[0]);
+    const created = result.rows[0];
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'student',
+      entityId: created.id,
+      entityName: `${created.first_name} ${created.last_name}`,
+      description: `Student "${created.first_name} ${created.last_name}" (Grade ${created.assigned_grade}${created.section ? ' Sec ' + created.section : ''}) was enrolled`,
+      metadata: { rollNo: created.roll_no, grade: created.assigned_grade, section: created.section, schoolId },
+    });
+    return res.status(201).json(created);
   } catch (error) {
     console.error('Error in createStudent:', error.message);
     return res.status(500).json({ error: 'Internal server error creating student.' });
@@ -383,7 +460,16 @@ const updateStudent = async (req, res) => {
       resolvedSchoolId,
       id
     ]);
-    return res.status(200).json(result.rows[0]);
+    const upd = result.rows[0];
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'student',
+      entityId: id,
+      entityName: `${upd.first_name} ${upd.last_name}`,
+      description: `Student "${upd.first_name} ${upd.last_name}" record was updated`,
+      metadata: { rollNo: upd.roll_no, grade: upd.assigned_grade, section: upd.section },
+    });
+    return res.status(200).json(upd);
   } catch (error) {
     console.error('Error in updateStudent:', error.message);
     return res.status(500).json({ error: 'Internal server error updating student.' });
@@ -401,7 +487,18 @@ const deleteStudent = async (req, res) => {
     if (check.rows.length === 0) {
       return res.status(404).json({ error: 'Student not found.' });
     }
+    const stuInfo = await db.query('SELECT first_name, last_name, roll_no FROM students WHERE id = $1', [id]);
     await db.query('DELETE FROM students WHERE id = $1', [id]);
+    if (stuInfo.rows[0]) {
+      logFromReq(req, {
+        action: 'deleted',
+        entityType: 'student',
+        entityId: id,
+        entityName: `${stuInfo.rows[0].first_name} ${stuInfo.rows[0].last_name}`,
+        description: `Student "${stuInfo.rows[0].first_name} ${stuInfo.rows[0].last_name}" was removed from roster`,
+        metadata: { rollNo: stuInfo.rows[0].roll_no },
+      });
+    }
     return res.status(200).json({ message: 'Student deleted successfully.' });
   } catch (error) {
     console.error('Error in deleteStudent:', error.message);

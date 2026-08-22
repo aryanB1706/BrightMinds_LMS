@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const path = require('path');
 const fs = require('fs');
+const { logFromReq } = require('../services/activityService');
 
 const SKILL_AREAS = [
   { id: 'communication', label: 'Communication', startIndex: 0 },
@@ -193,6 +194,17 @@ const saveAssessment = async (req, res, isLocked = false) => {
 
     const overallScore = getOverallScore(computedScores);
     const studentName = await getStudentName(studentId);
+
+    logFromReq(req, {
+      action: isLocked ? 'submitted' : 'saved',
+      entityType: 'assessment',
+      entityId: sessionId,
+      entityName: studentName,
+      description: isLocked
+        ? `Assessment for "${studentName}" (${term} ${academicYear}) was submitted`
+        : `Draft assessment for "${studentName}" (${term} ${academicYear}) was saved`,
+      metadata: { studentId, term, academicYear, className, section, overallScore, status: isLocked ? 'submitted' : 'draft' },
+    });
 
     return res.status(200).json({
       success: true,
@@ -439,6 +451,14 @@ const generatePdf = async (req, res) => {
         `UPDATE summary_reports SET pdf_url = $1 WHERE session_id = $2`,
         [fileName, sessionId]
       );
+      logFromReq(req, {
+        action: 'generated',
+        entityType: 'assessment',
+        entityId: sessionId,
+        entityName: `${session.student_first_name} ${session.student_last_name}`,
+        description: `PDF report for "${session.student_first_name} ${session.student_last_name}" was generated`,
+        metadata: { fileName, term: session.term, academicYear: session.academic_year },
+      });
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
       return res.send(pdfBuffer);
@@ -478,6 +498,14 @@ const updateObservations = async (req, res) => {
         [sessionId, sessResult.rows[0].student_id, strengths || null, improvements || null, recommendations || null, reportStatus || 'draft']
       );
     }
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'assessment',
+      entityId: sessionId,
+      entityName: 'Observations',
+      description: `Observations for session ${sessionId.slice(0, 8)} were updated`,
+      metadata: { reportStatus },
+    });
     return res.status(200).json({ success: true, message: 'Observations updated.' });
   } catch (error) {
     console.error('Error updating observations:', error.message);
@@ -507,6 +535,14 @@ const finaliseReport = async (req, res) => {
         [action, sessionId]
       );
     }
+    logFromReq(req, {
+      action: action === 'reopen' ? 'reopened' : action,
+      entityType: 'assessment',
+      entityId: sessionId,
+      entityName: 'Report',
+      description: `Report for session ${sessionId.slice(0, 8)} was ${action === 'reopen' ? 'reopened' : action}`,
+      metadata: { action },
+    });
     return res.status(200).json({ success: true, message: `Report ${action === 'reopen' ? 'reopened' : action + 'ised'}.` });
   } catch (error) {
     console.error('Error updating report status:', error.message);

@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { logFromReq } = require('../services/activityService');
 
 const getResources = async (req, res) => {
   const { type, grade, skillArea } = req.query;
@@ -48,7 +49,16 @@ const createResource = async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
       [title, type, description || null, grade || null, skillArea || null, pdfUrl || null, userId]
     );
-    return res.status(201).json(result.rows[0]);
+    const created = result.rows[0];
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'resource',
+      entityId: created.id,
+      entityName: created.title,
+      description: `${type.replace('_',' ')} resource "${created.title}" was added`,
+      metadata: { type, grade, skillArea },
+    });
+    return res.status(201).json(created);
   } catch (error) {
     console.error('Error creating resource:', error.message);
     return res.status(500).json({ error: 'Failed to create resource.' });
@@ -75,7 +85,16 @@ const updateResource = async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Resource not found.' });
     }
-    return res.status(200).json(result.rows[0]);
+    const updated = result.rows[0];
+    logFromReq(req, {
+      action: 'updated',
+      entityType: 'resource',
+      entityId: id,
+      entityName: updated.title,
+      description: `Resource "${updated.title}" was updated`,
+      metadata: { type: updated.type },
+    });
+    return res.status(200).json(updated);
   } catch (error) {
     console.error('Error updating resource:', error.message);
     return res.status(500).json({ error: 'Failed to update resource.' });
@@ -85,9 +104,20 @@ const updateResource = async (req, res) => {
 const deleteResource = async (req, res) => {
   const { id } = req.params;
   try {
+    const delCheck = await db.query('SELECT title, type FROM resources WHERE id = $1', [id]);
     const result = await db.query('DELETE FROM resources WHERE id = $1 RETURNING id', [id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Resource not found.' });
+    }
+    if (delCheck.rows[0]) {
+      logFromReq(req, {
+        action: 'deleted',
+        entityType: 'resource',
+        entityId: id,
+        entityName: delCheck.rows[0].title,
+        description: `Resource "${delCheck.rows[0].title}" was deleted`,
+        metadata: { type: delCheck.rows[0].type },
+      });
     }
     return res.status(200).json({ success: true, message: 'Resource deleted.' });
   } catch (error) {

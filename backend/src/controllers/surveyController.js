@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const SurveyResponse = require('../models/SurveyResponse');
+const { logFromReq } = require('../services/activityService');
 
 /**
  * Resolve the user ID from req.user or fall back to the first user for development testing.
@@ -37,6 +38,15 @@ const submitSurvey = async (req, res) => {
       userId,
       surveyPhase,
       payloadJson
+    });
+
+    logFromReq(req, {
+      action: 'submitted',
+      entityType: 'survey',
+      entityId: newResponse.id,
+      entityName: `${surveyPhase} Survey`,
+      description: `${surveyPhase} survey was submitted`,
+      metadata: { surveyPhase },
     });
 
     return res.status(201).json({

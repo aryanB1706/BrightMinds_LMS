@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { logFromReq } = require('../services/activityService');
 
 const getClasses = async (req, res) => {
   try {
@@ -89,7 +90,16 @@ const createClass = async (req, res) => {
        RETURNING *`,
       [schoolId, grade, section, teacherId || null, academicYear || null]
     );
-    return res.status(201).json(result.rows[0]);
+    const created = result.rows[0];
+    logFromReq(req, {
+      action: 'created',
+      entityType: 'class',
+      entityId: created.id,
+      entityName: `${created.grade} - ${created.section}`,
+      description: `Class ${created.grade} ${created.section} was created${created.academic_year ? ' for ' + created.academic_year : ''}`,
+      metadata: { grade: created.grade, section: created.section, academicYear },
+    });
+    return res.status(201).json(created);
   } catch (error) {
     if (error.code === '23505') {
       return res.status(409).json({ error: 'Class already exists for this school/grade/section/year.' });
@@ -102,9 +112,20 @@ const createClass = async (req, res) => {
 const deleteClass = async (req, res) => {
   const { id } = req.params;
   try {
+    const delInfo = await db.query('SELECT grade, section FROM classes WHERE id = $1', [id]);
     const result = await db.query('DELETE FROM classes WHERE id = $1 RETURNING id', [id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Class not found.' });
+    }
+    if (delInfo.rows[0]) {
+      logFromReq(req, {
+        action: 'deleted',
+        entityType: 'class',
+        entityId: id,
+        entityName: `${delInfo.rows[0].grade} - ${delInfo.rows[0].section}`,
+        description: `Class ${delInfo.rows[0].grade} ${delInfo.rows[0].section} was deleted`,
+        metadata: { grade: delInfo.rows[0].grade, section: delInfo.rows[0].section },
+      });
     }
     return res.status(200).json({ success: true, message: 'Class deleted.' });
   } catch (error) {
